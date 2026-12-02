@@ -105,24 +105,44 @@ void main() {
   });
 
   group('MeshLinkNavBar', () {
-    testWidgets('icons contrast with the background color', (tester) async {
-      Future<Color?> iconColor(Color background) async {
+    testWidgets('takes the theme color, with icons that contrast', (
+      tester,
+    ) async {
+      Future<(Color?, Color?)> colors({required bool isDarkTheme}) async {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: MeshLinkNavBar(
-                backgroundColor: background,
+                isDarkTheme: isDarkTheme,
                 onBackPressed: () {},
                 onClosePressed: () {},
               ),
             ),
           ),
         );
-        return tester.widget<Icon>(find.byIcon(Icons.close)).color;
+        return (
+          tester
+              .widget<ColoredBox>(
+                find
+                    .descendant(
+                      of: find.byType(MeshLinkNavBar),
+                      matching: find.byType(ColoredBox),
+                    )
+                    .first,
+              )
+              .color,
+          tester.widget<Icon>(find.byIcon(Icons.close)).color,
+        );
       }
 
-      expect(await iconColor(const Color(0xFF1C1C1C)), Colors.white);
-      expect(await iconColor(const Color(0xFFF9F9F9)), Colors.black);
+      expect(await colors(isDarkTheme: true), (
+        const Color(0xFF1C1C1C),
+        Colors.white,
+      ));
+      expect(await colors(isDarkTheme: false), (
+        const Color(0xFFF9F9F9),
+        Colors.black,
+      ));
     });
 
     testWidgets('renders back and close buttons', (tester) async {
@@ -130,7 +150,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: MeshLinkNavBar(
-              backgroundColor: const Color(0xFFF9F9F9),
+              isDarkTheme: false,
               onBackPressed: () {},
               onClosePressed: () {},
             ),
@@ -149,7 +169,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: MeshLinkNavBar(
-              backgroundColor: const Color(0xFFF9F9F9),
+              isDarkTheme: false,
               onBackPressed: () {
                 backPressed = true;
               },
@@ -172,7 +192,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: MeshLinkNavBar(
-              backgroundColor: const Color(0xFF1C1C1C),
+              isDarkTheme: true,
               onBackPressed: () {},
               onClosePressed: () {
                 closePressed = true;
@@ -190,18 +210,20 @@ void main() {
   });
 
   group('linkBarStyle', () {
-    test('icons follow the luminance of the color, not the theme', () {
-      final onLight = linkBarStyle(const Color(0xFFF9F9F9));
-      expect(onLight.statusBarColor, const Color(0xFFF9F9F9));
-      expect(onLight.systemNavigationBarColor, const Color(0xFFF9F9F9));
-      expect(onLight.statusBarIconBrightness, Brightness.dark);
-      expect(onLight.statusBarBrightness, Brightness.light);
-      expect(onLight.systemNavigationBarIconBrightness, Brightness.dark);
+    test('bars take the theme color, icons contrast with it', () {
+      final light = linkBarStyle(isDarkTheme: false);
+      expect(light.statusBarColor, const Color(0xFFF9F9F9));
+      expect(light.systemNavigationBarColor, const Color(0xFFF9F9F9));
+      expect(light.statusBarIconBrightness, Brightness.dark);
+      expect(light.statusBarBrightness, Brightness.light);
+      expect(light.systemNavigationBarIconBrightness, Brightness.dark);
 
-      final onDark = linkBarStyle(const Color(0xFF1C1C1C));
-      expect(onDark.statusBarIconBrightness, Brightness.light);
-      expect(onDark.statusBarBrightness, Brightness.dark);
-      expect(onDark.systemNavigationBarIconBrightness, Brightness.light);
+      final dark = linkBarStyle(isDarkTheme: true);
+      expect(dark.statusBarColor, const Color(0xFF1C1C1C));
+      expect(dark.systemNavigationBarColor, const Color(0xFF1C1C1C));
+      expect(dark.statusBarIconBrightness, Brightness.light);
+      expect(dark.statusBarBrightness, Brightness.dark);
+      expect(dark.systemNavigationBarIconBrightness, Brightness.light);
     });
   });
 }

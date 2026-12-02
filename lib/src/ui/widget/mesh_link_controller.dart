@@ -39,11 +39,11 @@ class MeshLinkController {
   final ValueChanged<SuccessPayload> onSuccess;
 
   WebViewController? _webViewController;
-  late Color _backgroundColor;
+  late bool _isDarkTheme;
   bool _isExternalAppOpened = false;
 
-  /// The color around Link and of the native bars.
-  Color get backgroundColor => _backgroundColor;
+  /// Whether Link opens dark, so the native bars match it.
+  bool get isDarkTheme => _isDarkTheme;
 
   bool get isInitialized => _webViewController != null;
 
@@ -72,7 +72,7 @@ class MeshLinkController {
   Future<void> init(BuildContext context) async {
     try {
       // Read once, like the page: Link doesn't follow a device switch.
-      final (:url, :backgroundColor, isDarkTheme: _) = buildLinkUrl(
+      final (:url, :isDarkTheme) = buildLinkUrl(
         configuration,
         platformBrightness: MediaQuery.platformBrightnessOf(context),
       );
@@ -82,7 +82,7 @@ class MeshLinkController {
         return;
       }
 
-      _backgroundColor = backgroundColor;
+      _isDarkTheme = isDarkTheme;
     } catch (e, s) {
       // The exception text can echo the raw link token, so log the type only.
       logger.severe(

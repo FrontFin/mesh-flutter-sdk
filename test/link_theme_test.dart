@@ -19,9 +19,9 @@ String _legacyUrl([Map<String, Object?>? style, String extra = '']) =>
     'https://link.meshconnect.com/?auth_code=x'
     '${style == null ? '' : '&link_style=${_linkStyle(style)}'}$extra';
 
-LinkAppearance _resolve(String url, {required bool systemIsDark}) {
+LinkTheme _resolve(String url, {required bool systemIsDark}) {
   final query = Uri.parse(url).queryParametersAll;
-  return resolveLinkAppearance(
+  return resolveLinkTheme(
     urlTheme: query['th']?.first,
     token: query['token']?.first,
     linkStyle: query['link_style']?.first,
@@ -31,9 +31,6 @@ LinkAppearance _resolve(String url, {required bool systemIsDark}) {
 
 bool _isDark(String url, {required bool systemIsDark}) =>
     _resolve(url, systemIsDark: systemIsDark).isDarkTheme;
-
-Color _background(String url, {required bool systemIsDark}) =>
-    _resolve(url, systemIsDark: systemIsDark).backgroundColor;
 
 void main() {
   group('theme of a link with a session token', () {
@@ -185,7 +182,7 @@ void main() {
         withPlus.replaceAll('+', ' '),
       ]) {
         final query = Uri.parse(url(value)).queryParametersAll;
-        final appearance = resolveLinkAppearance(
+        final appearance = resolveLinkTheme(
           urlTheme: null,
           token: null,
           linkStyle: query['link_style']?.first,
@@ -257,112 +254,5 @@ void main() {
         );
       },
     );
-  });
-
-  group('background color', () {
-    test("uses the page's bgd on dark and bgl on light, from the token", () {
-      final envelope = {
-        'v': 1,
-        'c': 'client',
-        'bgl': '#112233',
-        'bgd': '#445566',
-      };
-      expect(
-        _background(_sessionUrl(envelope, '&th=dark'), systemIsDark: false),
-        const Color(0xFF445566),
-      );
-      expect(
-        _background(_sessionUrl(envelope, '&th=light'), systemIsDark: true),
-        const Color(0xFF112233),
-      );
-    });
-
-    test('and from link_style on a legacy link', () {
-      final style = {'bgl': '#112233', 'bgd': '#445566'};
-      expect(
-        _background(_legacyUrl(style, '&th=dark'), systemIsDark: false),
-        const Color(0xFF445566),
-      );
-      expect(
-        _background(_legacyUrl(style, '&th=light'), systemIsDark: true),
-        const Color(0xFF112233),
-      );
-    });
-
-    test('a short hex is expanded and the alpha is dropped', () {
-      Color color(String bgd) => _background(
-        _sessionUrl({'v': 1, 'c': 'client', 'bgd': bgd}, '&th=dark'),
-        systemIsDark: false,
-      );
-      expect(color('#abc'), const Color(0xFFAABBCC));
-      expect(color('#abcd'), const Color(0xFFAABBCC));
-      expect(color('#11223344'), const Color(0xFF112233));
-      expect(color('#ABCDEF'), const Color(0xFFABCDEF));
-    });
-
-    test(
-      'a missing or invalid color falls back, for each theme on its own',
-      () {
-        for (final bad in [
-          'red',
-          'rgb(1,2,3)',
-          '#12',
-          '#12345',
-          '#ggg',
-          '',
-          123,
-          null,
-        ]) {
-          expect(
-            _background(
-              _sessionUrl({'v': 1, 'c': 'client', 'bgd': bad}, '&th=dark'),
-              systemIsDark: false,
-            ),
-            const Color(0xFF1C1C1C),
-          );
-        }
-        // Only the other theme has a color.
-        final onlyLight = {'v': 1, 'c': 'client', 'bgl': '#123456'};
-        expect(
-          _background(_sessionUrl(onlyLight, '&th=dark'), systemIsDark: false),
-          const Color(0xFF1C1C1C),
-        );
-        expect(
-          _background(_sessionUrl(onlyLight, '&th=light'), systemIsDark: true),
-          const Color(0xFF123456),
-        );
-        // A legacy link has its own pair.
-        expect(
-          _background(_legacyUrl(), systemIsDark: false),
-          const Color(0xFF0E0D0D),
-        );
-        expect(
-          _background(_legacyUrl({'th': 'light'}), systemIsDark: true),
-          const Color(0xFFFBFBFB),
-        );
-        expect(
-          _background(
-            _sessionUrl({'v': 1, 'c': 'client'}, '&th=light'),
-            systemIsDark: true,
-          ),
-          const Color(0xFFF9F9F9),
-        );
-      },
-    );
-  });
-
-  group('isDarkColor', () {
-    test('tells dark from light, including the fallback colors', () {
-      expect(isDarkColor(const Color(0xFF000000)), isTrue);
-      expect(isDarkColor(const Color(0xFF445566)), isTrue);
-      expect(isDarkColor(const Color(0xFFFFFFFF)), isFalse);
-      expect(isDarkColor(const Color(0xFFDDEEFF)), isFalse);
-      for (final dark in [0xFF1C1C1C, 0xFF0E0D0D]) {
-        expect(isDarkColor(Color(dark)), isTrue);
-      }
-      for (final light in [0xFFF9F9F9, 0xFFFBFBFB]) {
-        expect(isDarkColor(Color(light)), isFalse);
-      }
-    });
   });
 }

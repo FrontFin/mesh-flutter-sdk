@@ -6,15 +6,15 @@ import 'package:mesh_sdk_flutter/src/util/currency.dart';
 import 'package:mesh_sdk_flutter/src/util/language.dart';
 import 'package:mesh_sdk_flutter/src/util/theme.dart';
 
-/// The URL to open, whether it opens dark, and the color around it.
-typedef LinkUrl = ({Uri url, bool isDarkTheme, Color backgroundColor});
+/// The URL to open and whether Link opens dark.
+typedef LinkUrl = ({Uri url, bool isDarkTheme});
 
 /// The token URL with the app's `th`, `lng`, `fiatCur` and `platform`
 /// replacing any already in it, in one pass. The rest of the URL is not
 /// edited (only [Uri.parse] can normalize a malformed escape). An app theme of
 /// `system` is sent as `system`, so Link decides; on a legacy link, when the
 /// device decides, the resolved theme is sent instead (see
-/// [resolveLinkAppearance]).
+/// [resolveLinkTheme]).
 LinkUrl buildLinkUrl(
   MeshConfiguration configuration, {
   required Brightness platformBrightness,
@@ -31,20 +31,19 @@ LinkUrl buildLinkUrl(
     'platform': 'flutter',
   };
 
-  final appearance = resolveLinkAppearance(
+  final linkTheme = resolveLinkTheme(
     urlTheme: params['th'] ?? query.get('th'),
     token: query.get('token'),
     linkStyle: query.get('link_style'),
     platformBrightness: platformBrightness,
   );
-  if (appearance.themeToWrite case final theme?) {
+  if (linkTheme.themeToWrite case final theme?) {
     params['th'] = theme.name;
   }
 
   return (
     url: Uri.parse(query.replace(params)),
-    isDarkTheme: appearance.isDarkTheme,
-    backgroundColor: appearance.backgroundColor,
+    isDarkTheme: linkTheme.isDarkTheme,
   );
 }
 

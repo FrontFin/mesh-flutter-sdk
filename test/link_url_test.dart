@@ -63,12 +63,10 @@ void main() {
       final built = _build('$_mfsUrl&th=dark');
       expect(built.url.toString(), '$_mfsUrl&th=dark&platform=flutter');
       expect(built.isDarkTheme, isTrue);
-      expect(built.backgroundColor, const Color(0xFF1C1C1C));
 
       final legacy = _build(_legacyUrl, systemIsDark: true);
       expect(legacy.url.toString(), '$_legacyUrl&platform=flutter');
       expect(legacy.isDarkTheme, isFalse);
-      expect(legacy.backgroundColor, const Color(0xFFFBFBFB));
     });
 
     test(
@@ -149,23 +147,6 @@ void main() {
         );
       },
     );
-
-    test("returns the page's own color from the token", () {
-      final url = _sessionBase({
-        'v': 1,
-        'c': 'client',
-        'bgl': '#112233',
-        'bgd': '#445566',
-      });
-      expect(
-        _build(url, theme: ThemeMode.dark).backgroundColor,
-        const Color(0xFF445566),
-      );
-      expect(
-        _build(url, theme: ThemeMode.light, systemIsDark: true).backgroundColor,
-        const Color(0xFF112233),
-      );
-    });
 
     test('system language is sent as the full device tag', () {
       final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher

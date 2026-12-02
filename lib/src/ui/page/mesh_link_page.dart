@@ -91,18 +91,22 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget body;
+    Widget page;
     if (!_controller.isInitialized) {
-      body = const Center(child: CircularProgressIndicator());
+      page = const Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+      );
     } else {
-      body = WebViewWidget(controller: _controller.webViewController);
+      final isDarkTheme = _controller.isDarkTheme;
+      Widget body = WebViewWidget(controller: _controller.webViewController);
 
       if (_showNativeNavBar) {
         body = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MeshLinkNavBar(
-              backgroundColor: _controller.backgroundColor,
+              isDarkTheme: isDarkTheme,
               onBackPressed: _controller.goBack,
               onClosePressed: () => _showCloseDialog(context),
             ),
@@ -110,11 +114,17 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
           ],
         );
       }
-    }
 
-    final backgroundColor = _controller.isInitialized
-        ? _controller.backgroundColor
-        : Colors.transparent;
+      // The bars take Link's theme. Set on the page, not once, so it wins over
+      // the host app's own style.
+      page = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: linkBarStyle(isDarkTheme: isDarkTheme),
+        child: Scaffold(
+          backgroundColor: linkBackgroundColor(isDarkTheme: isDarkTheme),
+          body: SafeArea(child: body),
+        ),
+      );
+    }
 
     return PopScope(
       canPop: false,
@@ -138,14 +148,7 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
         // We're on the root page, show the close dialog
         _showCloseDialog(context);
       },
-      // On the page, not set once: it then wins over the host app's own style.
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: linkBarStyle(backgroundColor),
-        child: Scaffold(
-          backgroundColor: backgroundColor,
-          body: SafeArea(child: body),
-        ),
-      ),
+      child: page,
     );
   }
 
