@@ -1,7 +1,8 @@
 ## 1.1.23
 
 ### Fixed
-- Links to pages that Link does not show itself, such as "View transaction" (block explorer), now open in the browser. Before, nothing happened on tap.
+- Links to non-whitelisted `https` origins now open in the external browser. Other schemes stay blocked.
+- "View transaction" on the deposit status screen now opens the block explorer.
 
 ## 1.1.22
 
