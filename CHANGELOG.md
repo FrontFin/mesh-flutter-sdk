@@ -1,7 +1,8 @@
 ## 1.1.23
 
 ### Fixed
-- The theme, language and currency set in the app now always apply, and the area around Link matches its theme.
+- The status bar, navigation bar and background now match Link's theme.
+- `theme`, `language` and `displayFiatCurrency` now replace the values already in the link token.
 
 ## 1.1.22
 
