@@ -158,6 +158,28 @@ const _externallyOpenedOrigins = [
   // dev/sandbox host in SDK source, so the handoff works against prod Revolut
   // but not against their sandbox.
   'https://ramp.revolut.com',
+  // Block explorers for "View transaction". Keep in sync with Link.
+  'https://etherscan.io',
+  'https://optimistic.etherscan.io',
+  'https://sepolia.etherscan.io',
+  'https://basescan.org',
+  'https://sepolia.basescan.org',
+  'https://arbiscan.io',
+  'https://bscscan.com',
+  'https://polygonscan.com',
+  'https://snowtrace.io',
+  'https://scrollscan.com',
+  'https://blastscan.io',
+  'https://lineascan.build',
+  'https://explorer.zora.energy',
+  'https://explorer.inkonchain.com',
+  'https://explorer.arc.io',
+  'https://robinhoodchain.blockscout.com',
+  'https://solscan.io',
+  'https://tronscan.org',
+  'https://mempool.space',
+  'https://tonviewer.com',
+  'https://livenet.xrpl.org',
 ];
 // dart format on
 

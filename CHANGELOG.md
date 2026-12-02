@@ -1,8 +1,7 @@
 ## 1.1.23
 
 ### Fixed
-- Links to non-whitelisted `https` origins now open in the external browser. Other schemes stay blocked.
-- "View transaction" on the deposit status screen now opens the block explorer.
+- "View transaction" now opens the block explorer in the external browser. Supported explorers are on the externally opened list.
 
 ## 1.1.22
 

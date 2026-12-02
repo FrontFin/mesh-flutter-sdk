@@ -162,18 +162,6 @@ class MeshLinkController {
 
             if (configuration.isDomainWhitelistEnabled &&
                 !isWhitelistedOrigin(navigation.url)) {
-              // A page Link does not render itself, such as a block explorer
-              // opened from "View transaction". Open it in the browser, like
-              // the iOS, Android and React Native SDKs do, instead of
-              // dropping the tap with no feedback.
-              if (uri.scheme == 'https') {
-                logger.info(
-                  'Non-whitelisted origin, opening in external browser: '
-                  '${redactUri(uri)}',
-                );
-                unawaited(_launchExternalUri(uri, isApp: false));
-                return NavigationDecision.prevent;
-              }
               logger.severe('Blocked navigation to: ${redactUri(uri)}');
               return NavigationDecision.prevent;
             }

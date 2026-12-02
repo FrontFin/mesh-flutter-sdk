@@ -20,6 +20,41 @@ void main() {
       );
     });
 
+    test('Returns true for block explorer transaction links', () {
+      for (final url in [
+        'https://etherscan.io/tx/0xabc',
+        'https://optimistic.etherscan.io/tx/0xabc',
+        'https://sepolia.etherscan.io/tx/0xabc',
+        'https://basescan.org/tx/0xabc',
+        'https://sepolia.basescan.org/tx/0xabc',
+        'https://arbiscan.io/tx/0xabc',
+        'https://bscscan.com/tx/0xabc',
+        'https://polygonscan.com/tx/0xabc',
+        'https://snowtrace.io/tx/0xabc',
+        'https://scrollscan.com/tx/0xabc',
+        'https://blastscan.io/tx/0xabc',
+        'https://lineascan.build/tx/0xabc',
+        'https://explorer.zora.energy/tx/0xabc',
+        'https://explorer.inkonchain.com/tx/0xabc',
+        'https://explorer.arc.io/tx/0xabc',
+        'https://robinhoodchain.blockscout.com/tx/0xabc',
+        'https://solscan.io/tx/abc',
+        'https://tronscan.org/#/transaction/abc',
+        'https://mempool.space/tx/abc',
+        'https://mempool.space/testnet4/tx/abc',
+        'https://tonviewer.com/transaction/abc',
+        'https://livenet.xrpl.org/transactions/abc',
+      ]) {
+        expect(isExternallyOpenedOrigin(url), isTrue, reason: url);
+      }
+      for (final url in [
+        'https://basescan.org.evil.com/tx/0xabc',
+        'http://basescan.org/tx/0xabc',
+      ]) {
+        expect(isExternallyOpenedOrigin(url), isFalse, reason: url);
+      }
+    });
+
     test('Returns true for whitelisted origins', () {
       expect(
         isExternallyOpenedOrigin('https://link.trustwallet.com/something'),

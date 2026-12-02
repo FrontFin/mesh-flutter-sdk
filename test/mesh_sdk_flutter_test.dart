@@ -517,35 +517,6 @@ void main() {
       expect(decision, NavigationDecision.prevent);
       expect(urlLauncher.launchedUrls, [connectUrl]);
     });
-
-    for (final isMainFrame in [true, false]) {
-      testWidgets('a block explorer link opens in the browser '
-          '(isMainFrame: $isMainFrame)', (tester) async {
-        await openLink(tester);
-
-        const explorerUrl = 'https://basescan.org/tx/0xabc';
-        final decision = await navigationDelegate.simulateNavigationRequest(
-          explorerUrl,
-          isMainFrame: isMainFrame,
-        );
-        await tester.pumpAndSettle();
-
-        expect(decision, NavigationDecision.prevent);
-        expect(urlLauncher.launchedUrls, [explorerUrl]);
-      });
-    }
-
-    testWidgets('a non-whitelisted http link stays blocked', (tester) async {
-      await openLink(tester);
-
-      final decision = await navigationDelegate.simulateNavigationRequest(
-        'http://basescan.org/tx/0xabc',
-      );
-      await tester.pumpAndSettle();
-
-      expect(decision, NavigationDecision.prevent);
-      expect(urlLauncher.launchedUrls, isEmpty);
-    });
   });
 
   group('Callbacks', () {
