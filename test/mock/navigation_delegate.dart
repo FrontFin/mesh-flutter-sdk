@@ -7,10 +7,13 @@ class MockNavigationDelegate extends PlatformNavigationDelegate {
   NavigationRequestCallback? _onNavigationRequest;
 
   /// Simulates the WebView asking whether it may navigate to [url].
-  Future<NavigationDecision?> simulateNavigationRequest(String url) async =>
-      _onNavigationRequest?.call(
-        NavigationRequest(url: url, isMainFrame: true),
-      );
+  /// iOS reports a new-tab (`target="_blank"`) link with [isMainFrame] false.
+  Future<NavigationDecision?> simulateNavigationRequest(
+    String url, {
+    bool isMainFrame = true,
+  }) async => _onNavigationRequest?.call(
+    NavigationRequest(url: url, isMainFrame: isMainFrame),
+  );
 
   @override
   Future<void> setOnNavigationRequest(

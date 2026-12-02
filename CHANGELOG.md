@@ -1,3 +1,8 @@
+## 1.1.23
+
+### Fixed
+- Links to pages that Link does not show itself, such as "View transaction" (block explorer), now open in the browser. Before, nothing happened on tap.
+
 ## 1.1.22
 
 ### Fixed
