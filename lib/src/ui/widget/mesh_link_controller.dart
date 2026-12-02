@@ -39,10 +39,11 @@ class MeshLinkController {
   final ValueChanged<SuccessPayload> onSuccess;
 
   WebViewController? _webViewController;
-  late bool _isDarkTheme;
+  bool _isDarkTheme = true;
   bool _isExternalAppOpened = false;
 
-  /// Whether Link opens dark, so the native bars match it.
+  /// Whether Link opens dark, so the native bars match it. Set as soon as the
+  /// URL is built, and dark (Link's default) before that.
   bool get isDarkTheme => _isDarkTheme;
 
   bool get isInitialized => _webViewController != null;
@@ -77,12 +78,9 @@ class MeshLinkController {
         platformBrightness: MediaQuery.platformBrightnessOf(context),
       );
 
-      await _initWebViewController(url);
-      if (!context.mounted) {
-        return;
-      }
-
       _isDarkTheme = isDarkTheme;
+
+      await _initWebViewController(url);
     } catch (e, s) {
       // The exception text can echo the raw link token, so log the type only.
       logger.severe(

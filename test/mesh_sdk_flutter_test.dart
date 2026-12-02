@@ -4,15 +4,18 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show PlatformException, SystemUiOverlayStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mesh_sdk_flutter/mesh_sdk_flutter.dart';
 import 'package:mesh_sdk_flutter/src/mesh_sdk_version.dart';
+import 'package:mesh_sdk_flutter/src/ui/theme.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 import 'package:mesh_sdk_flutter/src/util/new_task_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import 'package:webview_flutter/webview_flutter.dart' show WebViewWidget;
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'mock/app.dart';
@@ -216,6 +219,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(webViewController.requestUri?.queryParameters['th'], 'light');
+    });
+  });
+
+  group('Loading frame', () {
+    testWidgets('already has the theme of Link, before the WebView is ready', (
+      tester,
+    ) async {
+      final gate = webViewController.loadGate = Completer<void>();
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        theme: ThemeMode.light,
+      );
+
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(WebViewWidget), findsNothing);
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).last);
+      expect(scaffold.backgroundColor, linkBackgroundColor(isDarkTheme: false));
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+      );
+      expect(region.value, linkBarStyle(isDarkTheme: false));
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(WebViewWidget), findsOneWidget);
     });
   });
 

@@ -162,14 +162,39 @@ void main() {
       expect(_isDark(_legacyUrl({'th': 'light'}), systemIsDark: true), isFalse);
       expect(_isDark(_legacyUrl({'th': 'dark'}), systemIsDark: false), isTrue);
       expect(
-        _isDark(_legacyUrl({'th': 'light'}, '&th=blue'), systemIsDark: true),
-        isFalse,
-      );
-      expect(
         _isDark(_legacyUrl({'th': 'system'}), systemIsDark: false),
         isFalse,
       );
       expect(_isDark(_legacyUrl({'th': 'system'}), systemIsDark: true), isTrue);
+    });
+
+    test('an unknown th is light, and link_style is not read after it', () {
+      for (final dark in [true, false]) {
+        expect(
+          _isDark(_legacyUrl(null, '&th=blue'), systemIsDark: dark),
+          false,
+        );
+        expect(
+          _isDark(_legacyUrl({'th': 'dark'}, '&th=blue'), systemIsDark: dark),
+          isFalse,
+        );
+        expect(
+          _isDark(_legacyUrl({'th': 'blue'}), systemIsDark: dark),
+          isFalse,
+        );
+      }
+    });
+
+    test('an empty th falls to link_style.th', () {
+      expect(
+        _isDark(_legacyUrl({'th': 'light'}, '&th='), systemIsDark: false),
+        isFalse,
+      );
+      expect(
+        _isDark(_legacyUrl({'th': 'dark'}, '&th='), systemIsDark: false),
+        isTrue,
+      );
+      expect(_isDark(_legacyUrl(null, '&th='), systemIsDark: false), isTrue);
     });
 
     test('link_style survives a stripped padding and a + read as a space', () {
@@ -217,11 +242,15 @@ void main() {
   });
 
   group('themeToWrite', () {
-    test('is set for a legacy link the device decides', () {
+    test('is set whenever the device decides', () {
+      const client = {'v': 1, 'c': 'client'};
       for (final dark in [true, false]) {
         for (final url in [
           _legacyUrl({'th': 'system'}),
           '${_legacyUrl()}&th=system',
+          _sessionUrl(client),
+          _sessionUrl(client, '&th=system'),
+          _sessionUrl({...client, 'th': 'LINK_THEME_UNSPECIFIED'}),
         ]) {
           expect(
             _resolve(url, systemIsDark: dark).themeToWrite,
@@ -231,28 +260,19 @@ void main() {
       }
     });
 
-    test(
-      'is not set when the device does not decide, or on a session link',
-      () {
-        expect(
-          _resolve(_legacyUrl(), systemIsDark: false).themeToWrite,
-          isNull,
-        );
-        expect(
-          _resolve(
-            _legacyUrl({'th': 'light'}),
-            systemIsDark: true,
-          ).themeToWrite,
-          isNull,
-        );
-        expect(
-          _resolve(
-            _sessionUrl({'v': 1, 'c': 'client'}, '&th=system'),
-            systemIsDark: true,
-          ).themeToWrite,
-          isNull,
-        );
-      },
-    );
+    test('is not set when a fixed theme decides', () {
+      expect(_resolve(_legacyUrl(), systemIsDark: false).themeToWrite, isNull);
+      expect(
+        _resolve(_legacyUrl({'th': 'light'}), systemIsDark: true).themeToWrite,
+        isNull,
+      );
+      expect(
+        _resolve(
+          _sessionUrl({'v': 1, 'c': 'client', 'th': 'LINK_THEME_LIGHT'}),
+          systemIsDark: true,
+        ).themeToWrite,
+        isNull,
+      );
+    });
   });
 }

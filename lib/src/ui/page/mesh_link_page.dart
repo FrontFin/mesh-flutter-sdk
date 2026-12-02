@@ -72,10 +72,13 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // init sets the theme before its first await, so one rebuild now gives
+      // the loading frame Link's colors, and one when the WebView is ready.
+      final init = _controller.init(context);
+      setState(() {});
       unawaited(
-        _controller.init(context).then((_) {
+        init.then((_) {
           if (mounted) {
-            // Update the UI
             setState(() {});
           }
         }),
@@ -91,15 +94,10 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget page;
-    if (!_controller.isInitialized) {
-      page = const Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(child: Center(child: CircularProgressIndicator())),
-      );
-    } else {
-      final isDarkTheme = _controller.isDarkTheme;
-      Widget body = WebViewWidget(controller: _controller.webViewController);
+    final isDarkTheme = _controller.isDarkTheme;
+    Widget body = const Center(child: CircularProgressIndicator());
+    if (_controller.isInitialized) {
+      body = WebViewWidget(controller: _controller.webViewController);
 
       if (_showNativeNavBar) {
         body = Column(
@@ -114,17 +112,17 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
           ],
         );
       }
-
-      // The bars take Link's theme. Set on the page, not once, so it wins over
-      // the host app's own style.
-      page = AnnotatedRegion<SystemUiOverlayStyle>(
-        value: linkBarStyle(isDarkTheme: isDarkTheme),
-        child: Scaffold(
-          backgroundColor: linkBackgroundColor(isDarkTheme: isDarkTheme),
-          body: SafeArea(child: body),
-        ),
-      );
     }
+
+    // The bars take Link's theme, also while loading. Set on the page, not
+    // once, so it wins over the host app's own style.
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
+      value: linkBarStyle(isDarkTheme: isDarkTheme),
+      child: Scaffold(
+        backgroundColor: linkBackgroundColor(isDarkTheme: isDarkTheme),
+        body: SafeArea(child: body),
+      ),
+    );
 
     return PopScope(
       canPop: false,

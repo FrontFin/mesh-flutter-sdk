@@ -86,6 +86,7 @@ lib/
       link_url.dart            # buildLinkUrl: decodes the linkToken, sets th/lng/fiatCur/platform in one pass
       theme.dart               # Theme order (session token or link_style)
       constants.dart           # Domain whitelist + externally-opened origins
+      currency.dart            # Resolves displayFiatCurrency
       language.dart            # Resolves 'system' locale to device language
       logger.dart              # Logging setup
     l10n/                      # Generated localization delegates

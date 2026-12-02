@@ -6,8 +6,7 @@ typedef _Json = Map<String, Object?>;
 typedef LinkTheme = ({
   bool isDarkTheme,
 
-  /// Set for a legacy link whose theme comes from the device; see
-  /// [resolveLinkTheme].
+  /// Set when the device decides the theme; see [resolveLinkTheme].
   Brightness? themeToWrite,
 });
 
@@ -16,17 +15,19 @@ enum _Choice { light, dark, device }
 /// The theme Link opens in, read from the URL the way the page reads it, so
 /// the native bars and Link use the same theme.
 ///
-/// First one set wins:
+/// A link with a session token: first one set wins.
 /// 1. `th=light` or `th=dark` in the URL (the app's choice, or the token's)
-/// 2. the theme in the session token, for a link that has one
-/// 3. `th=system` in the URL means the device on any link
-/// 4. `link_style.th` (legacy links only), `system` meaning the device
-/// 5. the device for a link with a session token, otherwise dark (like link-v2)
+/// 2. the theme in the session token
+/// 3. the device (`th=system`, anything else, or nothing)
 ///
-/// `themeToWrite` is set for a legacy link whose theme comes from the device.
-/// The WebView can read the device differently from the app, so the caller
-/// writes this resolved theme into the URL and Link follows the same reading
-/// as the bars.
+/// A legacy link, like link-v2: `th` in the URL, else `link_style.th`
+/// (`link_style` is not read once `th` is set). `dark` is dark, `system` is
+/// the device, any other value is light. With neither, dark.
+///
+/// `themeToWrite` is set whenever the device decides. The WebView can read the
+/// device differently from the app, so the caller writes this resolved theme
+/// into the URL and Link follows the same reading as the bars. A fixed theme
+/// (the app's, the token's) is sent as it is.
 LinkTheme resolveLinkTheme({
   required String? urlTheme,
   required String? token,
@@ -34,19 +35,16 @@ LinkTheme resolveLinkTheme({
   required Brightness platformBrightness,
 }) {
   final sessionToken = _readSessionToken(token);
-  final style = sessionToken == null ? _decodeJsonParam(linkStyle) : null;
 
-  final choice =
-      _fixed(urlTheme) ??
-      switch (sessionToken?['th']) {
-        'LINK_THEME_LIGHT' => _Choice.light,
-        'LINK_THEME_DARK' => _Choice.dark,
-        _ => null,
-      } ??
-      (urlTheme == 'system' ? _Choice.device : null) ??
-      _fixed(style?['th']) ??
-      (style?['th'] == 'system' ? _Choice.device : null) ??
-      (sessionToken != null ? _Choice.device : _Choice.dark);
+  final choice = sessionToken == null
+      ? _legacyChoice(urlTheme, _decodeJsonParam(linkStyle)?['th'])
+      : _fixed(urlTheme) ??
+            switch (sessionToken['th']) {
+              'LINK_THEME_LIGHT' => _Choice.light,
+              'LINK_THEME_DARK' => _Choice.dark,
+              _ => null,
+            } ??
+            _Choice.device;
   final theme = switch (choice) {
     _Choice.light => Brightness.light,
     _Choice.dark => Brightness.dark,
@@ -55,10 +53,21 @@ LinkTheme resolveLinkTheme({
 
   return (
     isDarkTheme: theme == Brightness.dark,
-    themeToWrite: choice == _Choice.device && sessionToken == null
-        ? theme
-        : null,
+    themeToWrite: choice == _Choice.device ? theme : null,
   );
+}
+
+/// The first non-empty of the URL `th` and `link_style.th`; see
+/// [resolveLinkTheme].
+_Choice _legacyChoice(String? urlTheme, Object? styleTheme) {
+  final explicit = urlTheme != null && urlTheme.isNotEmpty
+      ? urlTheme
+      : (styleTheme is String && styleTheme.isNotEmpty ? styleTheme : null);
+  return switch (explicit) {
+    null || 'dark' => _Choice.dark,
+    'system' => _Choice.device,
+    _ => _Choice.light,
+  };
 }
 
 /// `light` and `dark` as they are, null for anything else (`system` too).

@@ -3,6 +3,7 @@
 ### Fixed
 - The status bar, navigation bar and background now match Link's theme.
 - `theme`, `language` and `displayFiatCurrency` now replace the values already in the link token.
+- `language: 'system'` now sends the full device tag (for example `en-US`).
 
 ## 1.1.22
 

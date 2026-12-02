@@ -130,12 +130,26 @@ void main() {
       },
     );
 
-    test('on a link with a session token, system stays system', () {
+    test('on a link with a token theme, system stays system', () {
       expect(
         _url(_mfsUrl, theme: ThemeMode.system, systemIsDark: true),
         contains('&th=system&'),
       );
       expect(_url(_mfsUrl, systemIsDark: true), isNot(contains('th=')));
+    });
+
+    test('on a link with no token theme, the device theme is written', () {
+      final noTokenTheme = _sessionBase({'v': 1, 'c': 'client'});
+      for (final dark in [true, false]) {
+        expect(
+          _build(
+            noTokenTheme,
+            theme: ThemeMode.system,
+            systemIsDark: dark,
+          ).url.queryParametersAll['th'],
+          [if (dark) 'dark' else 'light'],
+        );
+      }
     });
 
     test(
