@@ -57,18 +57,27 @@ LinkTheme resolveLinkTheme({
   );
 }
 
-/// The first non-empty of the URL `th` and `link_style.th`; see
-/// [resolveLinkTheme].
+/// The first non-empty of the URL `th` and `link_style.th`, like link-v2's
+/// `th || link_style.th`: any JS-truthy link_style value counts, so a
+/// non-string like 1 reads as light. See [resolveLinkTheme].
 _Choice _legacyChoice(String? urlTheme, Object? styleTheme) {
   final explicit = urlTheme != null && urlTheme.isNotEmpty
       ? urlTheme
-      : (styleTheme is String && styleTheme.isNotEmpty ? styleTheme : null);
+      : _truthy(styleTheme);
   return switch (explicit) {
     null || 'dark' => _Choice.dark,
     'system' => _Choice.device,
     _ => _Choice.light,
   };
 }
+
+/// [value] when JavaScript would read it as true, null otherwise (missing,
+/// null, '', 0, false).
+Object? _truthy(Object? value) => switch (value) {
+  null || '' || false => null,
+  num n when n == 0 => null,
+  _ => value,
+};
 
 /// `light` and `dark` as they are, null for anything else (`system` too).
 _Choice? _fixed(Object? value) => switch (value) {

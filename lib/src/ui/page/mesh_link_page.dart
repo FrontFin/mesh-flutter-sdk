@@ -75,7 +75,9 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
       // init sets the theme before its first await, so one rebuild now gives
       // the loading frame Link's colors, and one when the WebView is ready.
       final init = _controller.init(context);
-      setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
       unawaited(
         init.then((_) {
           if (mounted) {

@@ -153,8 +153,8 @@ Clients can disable the whitelist via `MeshConfiguration` for custom flows, but 
 
 ## Theming
 
-- `ThemeMode.light` and `.dark` are sent as `th`. `.system` is sent as `system` on a session-token link; on a legacy link the resolved `light` or `dark` is sent
-- Theme order, first match wins: `th=light|dark` in the URL, the session token theme, `th=system`, `link_style.th`, then the device (session-token link) or dark (legacy link)
+- `ThemeMode.light` and `.dark` are sent as `th`. `.system` survives to the URL only when a token theme outranks it; whenever the device decides, the resolved `light` or `dark` is written instead, so Link and the native bars read the device the same way
+- Theme order, first match wins. With a session token: `th=light|dark`, the token theme, then the device; `link_style` is never read. Without one (link-v2): the first non-empty of `th` and `link_style.th`, where `dark` is dark, `system` is the device and any other value is light; with neither, dark
 - The status bar, bottom area and background take Link's theme: #1C1C1C dark, #F9F9F9 light, for every Link version
 - Resolved once when Link opens
 

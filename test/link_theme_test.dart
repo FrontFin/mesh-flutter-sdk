@@ -168,6 +168,15 @@ void main() {
       expect(_isDark(_legacyUrl({'th': 'system'}), systemIsDark: true), isTrue);
     });
 
+    test('a non-string link_style theme reads like JavaScript', () {
+      for (final th in [1, true]) {
+        expect(_isDark(_legacyUrl({'th': th}), systemIsDark: true), isFalse);
+      }
+      for (final th in [0, false, null]) {
+        expect(_isDark(_legacyUrl({'th': th}), systemIsDark: false), isTrue);
+      }
+    });
+
     test('an unknown th is light, and link_style is not read after it', () {
       for (final dark in [true, false]) {
         expect(
