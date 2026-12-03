@@ -1,3 +1,8 @@
+## 1.1.23
+
+### Fixed
+- "View transaction" now opens the block explorer in the external browser. Supported explorers are on the externally opened list.
+
 ## 1.1.22
 
 ### Fixed
