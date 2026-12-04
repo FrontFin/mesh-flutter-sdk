@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -65,9 +66,13 @@ class MockWebViewController extends PlatformWebViewController {
 
   Uri? get requestUri => _requestUri;
 
+  /// When set, [loadRequest] waits for it, to keep the page loading.
+  Completer<void>? loadGate;
+
   @override
   Future<void> loadRequest(LoadRequestParams params) async {
     _requestUri = params.uri;
+    await loadGate?.future;
   }
 
   String? _lastJavaScript;

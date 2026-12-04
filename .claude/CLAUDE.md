@@ -83,8 +83,10 @@ lib/
       dialog/
         exit_confirmation_dialog.dart
     util/
-      link_uri.dart            # Decodes base64 linkToken → full URL, merges query params
+      link_url.dart            # buildLinkUrl: decodes the linkToken, sets th/lng/fiatCur/platform in one pass
+      theme.dart               # Theme order (session token or link_style)
       constants.dart           # Domain whitelist + externally-opened origins
+      currency.dart            # Resolves displayFiatCurrency
       language.dart            # Resolves 'system' locale to device language
       logger.dart              # Logging setup
     l10n/                      # Generated localization delegates
@@ -151,9 +153,10 @@ Clients can disable the whitelist via `MeshConfiguration` for custom flows, but 
 
 ## Theming
 
-- `ThemeMode.light`, `.dark`, `.system` — passed to Link UI as `th` query param
-- System theme resolves to device brightness at render time
-- Native nav bar adapts brightness to match
+- `ThemeMode.light` and `.dark` are sent as `th`. `.system` survives to the URL only when a token theme outranks it; whenever the device decides, the resolved `light` or `dark` is written instead, so Link and the native bars read the device the same way
+- Theme order, first match wins. With a session token: `th=light|dark`, the token theme, then the device; `link_style` is never read. Without one (link-v2): the first non-empty of `th` and `link_style.th`, where `dark` is dark, `system` is the device and any other value is light; with neither, dark
+- The status bar, bottom area and background take Link's theme: #1C1C1C dark, #F9F9F9 light, for every Link version
+- Resolved once when Link opens
 
 ---
 

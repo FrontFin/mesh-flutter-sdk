@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_configuration.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_error_type.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_event.dart';
@@ -71,10 +72,15 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // init sets the theme before its first await, so one rebuild now gives
+      // the loading frame Link's colors, and one when the WebView is ready.
+      final init = _controller.init(context);
+      if (mounted) {
+        setState(() {});
+      }
       unawaited(
-        _controller.init(context).then((_) {
+        init.then((_) {
           if (mounted) {
-            // Update the UI
             setState(() {});
           }
         }),
@@ -90,10 +96,9 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget body;
-    if (!_controller.isInitialized) {
-      body = const Center(child: CircularProgressIndicator());
-    } else {
+    final isDarkTheme = _controller.isDarkTheme;
+    Widget body = const Center(child: CircularProgressIndicator());
+    if (_controller.isInitialized) {
       body = WebViewWidget(controller: _controller.webViewController);
 
       if (_showNativeNavBar) {
@@ -101,7 +106,7 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MeshLinkNavBar(
-              brightness: _controller.brightness,
+              isDarkTheme: isDarkTheme,
               onBackPressed: _controller.goBack,
               onClosePressed: () => _showCloseDialog(context),
             ),
@@ -111,9 +116,15 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
       }
     }
 
-    final backgroundColor = _controller.isInitialized
-        ? getNavBarColor(_controller.brightness)
-        : Colors.transparent;
+    // The bars take Link's theme, also while loading. Set on the page, not
+    // once, so it wins over the host app's own style.
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
+      value: linkBarStyle(isDarkTheme: isDarkTheme),
+      child: Scaffold(
+        backgroundColor: linkBackgroundColor(isDarkTheme: isDarkTheme),
+        body: SafeArea(child: body),
+      ),
+    );
 
     return PopScope(
       canPop: false,
@@ -137,10 +148,7 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
         // We're on the root page, show the close dialog
         _showCloseDialog(context);
       },
-      child: Scaffold(
-        backgroundColor: backgroundColor,
-        body: SafeArea(child: body),
-      ),
+      child: page,
     );
   }
 

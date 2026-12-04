@@ -12,14 +12,12 @@ import 'package:mesh_sdk_flutter/src/model/mesh_event.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_internal_event.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_result.dart';
 import 'package:mesh_sdk_flutter/src/model/success/success.dart';
-import 'package:mesh_sdk_flutter/src/ui/theme.dart';
 import 'package:mesh_sdk_flutter/src/util/app_url.dart';
 import 'package:mesh_sdk_flutter/src/util/constants.dart';
-import 'package:mesh_sdk_flutter/src/util/link_uri.dart';
+import 'package:mesh_sdk_flutter/src/util/link_url.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 import 'package:mesh_sdk_flutter/src/util/new_task_launcher.dart';
 import 'package:mesh_sdk_flutter/src/util/redact_uri.dart';
-import 'package:mesh_sdk_flutter/src/util/theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -41,10 +39,12 @@ class MeshLinkController {
   final ValueChanged<SuccessPayload> onSuccess;
 
   WebViewController? _webViewController;
-  late Brightness _brightness;
+  bool _isDarkTheme = true;
   bool _isExternalAppOpened = false;
 
-  Brightness get brightness => _brightness;
+  /// Whether Link opens dark, so the native bars match it. Set as soon as the
+  /// URL is built, and dark (Link's default) before that.
+  bool get isDarkTheme => _isDarkTheme;
 
   bool get isInitialized => _webViewController != null;
 
@@ -72,14 +72,15 @@ class MeshLinkController {
   /// Initialize the controller using [configuration].
   Future<void> init(BuildContext context) async {
     try {
-      final uri = buildLinkUri(configuration);
+      // Read once, like the page: Link doesn't follow a device switch.
+      final (:url, :isDarkTheme) = buildLinkUrl(
+        configuration,
+        platformBrightness: MediaQuery.platformBrightnessOf(context),
+      );
 
-      await _initWebViewController(uri);
-      if (!context.mounted) {
-        return;
-      }
+      _isDarkTheme = isDarkTheme;
 
-      _initStyle(context, uri);
+      await _initWebViewController(url);
     } catch (e, s) {
       // The exception text can echo the raw link token, so log the type only.
       logger.severe(
@@ -187,19 +188,6 @@ class MeshLinkController {
     await controller.loadRequest(uri);
 
     _webViewController = controller;
-  }
-
-  void _initStyle(BuildContext context, Uri uri) {
-    final theme = resolveTheme(uri, configuration.theme);
-
-    final brightness = switch (theme) {
-      ThemeMode.light => Brightness.light,
-      ThemeMode.dark => Brightness.dark,
-      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
-    };
-
-    onBrightnessChanged(brightness);
-    _brightness = brightness;
   }
 
   /// Callback when a JavaScript console message is received.
