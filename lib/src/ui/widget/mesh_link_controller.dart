@@ -275,11 +275,10 @@ class MeshLinkController {
     return true;
   }
 
-  Future<bool> _launchExternalApplication(
-    Uri uri, {
-    required bool isApp,
-  }) async {
-    if (isApp && defaultTargetPlatform == TargetPlatform.android) {
+  /// Android opens every external link in its own task (launchInNewTask), and
+  /// a failed launch throws. iOS has no tasks, so it keeps url_launcher.
+  Future<bool> _launchExternalApplication(Uri uri) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
       await launchInNewTask(uri);
       return true;
     }
@@ -304,7 +303,7 @@ class MeshLinkController {
 
     _isExternalAppOpened = true;
     try {
-      if (!await _launchExternalApplication(uri, isApp: isApp)) {
+      if (!await _launchExternalApplication(uri)) {
         if (isApp && _tryStoreFallbackFromAppUri(uri)) {
           return;
         }

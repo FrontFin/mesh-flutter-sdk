@@ -52,7 +52,7 @@ cd example && flutter run
 |-------|--------|
 | Framework | Flutter / Dart |
 | WebView | webview_flutter ^4.13.0 |
-| External app launching | url_launcher ^6.3.2 |
+| External app launching | url_launcher ^6.3.2 (iOS), android_intent_plus (Android, new task) |
 | Localization | flutter_localizations + intl |
 | Version reporting | package_info_plus |
 | Logging | logging ^1.3.0 |
@@ -133,7 +133,7 @@ The Android SDK (`mesh-android-sdk`) does the same thing in Kotlin. The two SDKs
 `MeshLinkController` validates all navigation. This is a security boundary — it prevents the WebView from being navigated to malicious domains if the web UI is ever compromised.
 
 - **Whitelisted** (render in WebView): wildcard and explicit origins covering Mesh, WalletConnect, OKX, Gemini, Robinhood, Google, hCaptcha, Stripe, Usercentrics, and others. `lib/src/util/constants.dart` (`_whitelistedOrigins`) is the authoritative list — do not rely on any summary here.
-- **Externally opened** (via `url_launcher` → native app): Trust Wallet, Uphold, Rabby, Binance, OKX, MetaMask, Phantom, Solflare, Coinbase, Exodus. See `_externallyOpenedOrigins` in `constants.dart`.
+- **Externally opened** (iOS: `url_launcher`; Android: `launchInNewTask`, a VIEW intent with `FLAG_ACTIVITY_NEW_TASK`): Trust Wallet, Uphold, Rabby, Binance, OKX, MetaMask, Phantom, Solflare, Coinbase, Exodus. See `_externallyOpenedOrigins` in `constants.dart`.
 - **Everything else**: blocked
 
 Clients can disable the whitelist via `MeshConfiguration` for custom flows, but this is not recommended.

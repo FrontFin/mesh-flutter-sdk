@@ -12,7 +12,9 @@ const _noActivityMessage = 'No Activity found';
 ///
 /// In the caller's task, a wallet that sends itself to the back (Uniswap does
 /// after approval) takes the host app with it and leaves the user on the home
-/// screen. Tests replace it, because the plugin does nothing off Android.
+/// screen. A wallet that is already running can also drop the link: OKX Wallet
+/// closes its link handler in the host task and never shows the dApp page.
+/// Tests replace it, because the plugin does nothing off Android.
 Future<void> Function(Uri uri) launchInNewTask = _launchWithAndroidIntent;
 
 @visibleForTesting

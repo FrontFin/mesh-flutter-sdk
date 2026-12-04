@@ -397,7 +397,7 @@ void main() {
 
   group('Wallet app launch', () {
     late MockUrlLauncher urlLauncher;
-    // On Android, wallet apps open through launchInNewTask.
+    // On Android, every external link opens through launchInNewTask.
     final launchedInNewTask = <String>[];
     final realLaunchInNewTask = launchInNewTask;
     PlatformException? launchError;
@@ -409,7 +409,8 @@ void main() {
       launchError = null;
       launchInNewTask = (uri) async {
         launchedInNewTask.add(uri.toString());
-        if (launchError != null) {
+        // Only the first launch fails, so a store fallback can still open.
+        if (launchError != null && launchedInNewTask.length == 1) {
           throw launchError!;
         }
       };
@@ -488,9 +489,10 @@ void main() {
       await navigationDelegate.simulateNavigationRequest('tangem://wc');
       await tester.pumpAndSettle();
 
-      expect(launchedInNewTask, ['tangem://wc']);
-      expect(urlLauncher.launchedUrls, hasLength(1));
-      expect(urlLauncher.launchedUrls.single, contains('play.google.com'));
+      expect(launchedInNewTask, hasLength(2));
+      expect(launchedInNewTask.first, 'tangem://wc');
+      expect(launchedInNewTask.last, contains('play.google.com'));
+      expect(urlLauncher.launchedUrls, isEmpty);
     });
 
     testWidgets('Robinhood login stays in the webview', (tester) async {
@@ -515,7 +517,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(decision, NavigationDecision.prevent);
-      expect(urlLauncher.launchedUrls, [connectUrl]);
+      expect(launchedInNewTask, [connectUrl]);
+      expect(urlLauncher.launchedUrls, isEmpty);
     });
 
     testWidgets('a block explorer link opens outside the webview', (
@@ -530,7 +533,61 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(decision, NavigationDecision.prevent);
-      expect(urlLauncher.launchedUrls, [txUrl]);
+      expect(launchedInNewTask, [txUrl]);
+      expect(urlLauncher.launchedUrls, isEmpty);
+    });
+
+    testWidgets('an https wallet link opens in its own task on Android', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      const okxUrl =
+          'https://web3.okx.com/download?deeplink=okx%3A%2F%2Fwallet';
+      final decision = await navigationDelegate.simulateNavigationRequest(
+        okxUrl,
+      );
+      await tester.pumpAndSettle();
+
+      expect(decision, NavigationDecision.prevent);
+      expect(launchedInNewTask, [okxUrl]);
+      expect(urlLauncher.launchedUrls, isEmpty);
+    });
+
+    testWidgets('a failed https launch lets the next link open', (
+      tester,
+    ) async {
+      launchError = PlatformException(code: activityNotFoundCode);
+      await openLink(tester);
+
+      const okxUrl =
+          'https://web3.okx.com/download?deeplink=okx%3A%2F%2Fwallet';
+      await navigationDelegate.simulateNavigationRequest(okxUrl);
+      await tester.pumpAndSettle();
+      await navigationDelegate.simulateNavigationRequest(okxUrl);
+      await tester.pumpAndSettle();
+
+      expect(launchedInNewTask, [okxUrl, okxUrl]);
+    });
+
+    testWidgets('on iOS an https wallet link opens with url_launcher', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const okxUrl =
+          'https://web3.okx.com/download?deeplink=okx%3A%2F%2Fwallet';
+      try {
+        await openLink(tester);
+
+        await navigationDelegate.simulateNavigationRequest(okxUrl);
+        await tester.pumpAndSettle();
+      } finally {
+        // The test framework checks this before tearDown runs.
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      expect(launchedInNewTask, isEmpty);
+      expect(urlLauncher.launchedUrls, [okxUrl]);
     });
   });
 

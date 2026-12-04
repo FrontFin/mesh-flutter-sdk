@@ -1,3 +1,8 @@
+## 1.1.24
+
+### Fixed
+- On Android, every link the SDK opens outside the WebView now opens in its own task, including https wallet links (OKX Wallet, Trust, Rabby, Phantom and others), block explorers, Robinhood Connect and the Play Store fallback. OKX Wallet no longer ignores the link when it is already running in the background.
+
 ## 1.1.23
 
 ### Fixed
