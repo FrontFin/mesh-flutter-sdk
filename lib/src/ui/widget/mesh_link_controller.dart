@@ -275,7 +275,8 @@ class MeshLinkController {
     return true;
   }
 
-  /// On Android a failed launch throws, so only iOS returns false.
+  /// Android opens every external link in its own task (launchInNewTask), and
+  /// a failed launch throws. iOS has no tasks, so it keeps url_launcher.
   Future<bool> _launchExternalApplication(Uri uri) async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       await launchInNewTask(uri);
