@@ -75,7 +75,7 @@ _Choice _legacyChoice(String? urlTheme, Object? styleTheme) {
 /// null, '', 0, false).
 Object? _truthy(Object? value) => switch (value) {
   null || '' || false => null,
-  num n when n == 0 => null,
+  final num n when n == 0 => null,
   _ => value,
 };
 
