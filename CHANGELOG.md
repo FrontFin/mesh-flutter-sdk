@@ -1,9 +1,14 @@
-## 1.1.23
+## 1.1.24
 
 ### Fixed
 - The status bar, navigation bar and background now match Link's theme.
 - `theme`, `language` and `displayFiatCurrency` now replace the values already in the link token.
 - `language: 'system'` now sends the full device tag (for example `en-US`).
+
+## 1.1.23
+
+### Fixed
+- "View transaction" now opens the block explorer in the external browser. Supported explorers are on the externally opened list.
 
 ## 1.1.22
 

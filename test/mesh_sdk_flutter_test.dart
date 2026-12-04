@@ -551,6 +551,21 @@ void main() {
       expect(decision, NavigationDecision.prevent);
       expect(urlLauncher.launchedUrls, [connectUrl]);
     });
+
+    testWidgets('a block explorer link opens outside the webview', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      const txUrl = 'https://basescan.org/tx/0xabc';
+      final decision = await navigationDelegate.simulateNavigationRequest(
+        txUrl,
+      );
+      await tester.pumpAndSettle();
+
+      expect(decision, NavigationDecision.prevent);
+      expect(urlLauncher.launchedUrls, [txUrl]);
+    });
   });
 
   group('Callbacks', () {
