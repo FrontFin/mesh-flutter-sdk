@@ -70,12 +70,26 @@ class MockWebViewController extends PlatformWebViewController {
     _requestUri = params.uri;
   }
 
-  String? _lastJavaScript;
+  /// What [currentUrl] returns. Set [currentUrlError] to make it throw.
+  String? currentUrlValue;
+  Exception? currentUrlError;
 
-  String? get lastJavaScript => _lastJavaScript;
+  @override
+  Future<String?> currentUrl() async {
+    final error = currentUrlError;
+    if (error != null) {
+      throw error;
+    }
+    return currentUrlValue;
+  }
+
+  /// Every script run in the page, oldest first.
+  final List<String> javaScripts = [];
+
+  String? get lastJavaScript => javaScripts.lastOrNull;
 
   @override
   Future<void> runJavaScript(String javaScript) async {
-    _lastJavaScript = javaScript;
+    javaScripts.add(javaScript);
   }
 }

@@ -116,7 +116,9 @@ MeshSdk.show(
 On the `LoadedEvent`, the SDK runs JavaScript to inject context into the page:
 - `window.meshSdkPlatform = 'flutter'` — tells the web UI which SDK is hosting it
 - `window.meshSdkVersion = '<x.y.z>'` — enables backend compatibility checks
-- `window.accessTokens = [...]` — JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty
+- `window.accessTokens = [...]`: JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty, and only on a page whose own origin is the Link origin
+
+The bridge drops messages unless the WebView shows the Link page from the link token (https, same host and port). It checks the page, not the sender: iframes inside Link can still post, and on iOS a page that is loading Link can post for a short time. The current page comes from `onPageStarted` and a read of `currentUrl()` after a main-frame load error. Android also uses `onUrlChange`; iOS also uses `onPageFinished`. Each platform skips the other callback, because there it reports URLs that never load. Access tokens are injected once per page load, and the script writes them only if `window.location.origin` is the Link origin. In the short iOS window a page can still fake a result.
 
 ---
 
@@ -135,6 +137,8 @@ The Android SDK (`mesh-android-sdk`) does the same thing in Kotlin. The two SDKs
 - **Whitelisted** (render in WebView): wildcard and explicit origins covering Mesh, WalletConnect, OKX, Gemini, Robinhood, Google, hCaptcha, Stripe, Usercentrics, and others. `lib/src/util/constants.dart` (`_whitelistedOrigins`) is the authoritative list — do not rely on any summary here.
 - **Externally opened** (iOS: `url_launcher`; Android: `launchInNewTask`, a VIEW intent with `FLAG_ACTIVITY_NEW_TASK`): Trust Wallet, Uphold, Rabby, Binance, OKX, MetaMask, Phantom, Solflare, Coinbase, Exodus. See `_externallyOpenedOrigins` in `constants.dart`.
 - **Everything else**: blocked
+
+Only https pages pass. Exact entries match on scheme, host and port. The check runs on each navigation request. On Android it runs again when a page commits (`onUrlChange`), because some loads skip the request; a committed page off the list is replaced with `about:blank` and reported as `connectionError`. iOS skips the second check, because it reports the URL before the request is decided.
 
 Clients can disable the whitelist via `MeshConfiguration` for custom flows, but this is not recommended.
 

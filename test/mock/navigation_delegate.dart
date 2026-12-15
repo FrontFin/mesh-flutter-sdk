@@ -19,11 +19,42 @@ class MockNavigationDelegate extends PlatformNavigationDelegate {
     _onNavigationRequest = onNavigationRequest;
   }
 
+  WebResourceErrorCallback? _onWebResourceError;
+
+  /// Simulates a failed load of the main frame.
+  void simulateMainFrameError() => _onWebResourceError?.call(
+    const WebResourceError(
+      errorCode: -1,
+      description: 'failed',
+      isForMainFrame: true,
+    ),
+  );
+
   @override
   Future<void> setOnWebResourceError(
     WebResourceErrorCallback onWebResourceError,
   ) async {
-    // Do nothing
+    _onWebResourceError = onWebResourceError;
+  }
+
+  PageEventCallback? _onPageFinished;
+
+  /// Simulates the WebView finishing the load of [url] in the main frame.
+  void simulatePageFinished(String url) => _onPageFinished?.call(url);
+
+  @override
+  Future<void> setOnPageFinished(PageEventCallback onPageFinished) async {
+    _onPageFinished = onPageFinished;
+  }
+
+  PageEventCallback? _onPageStarted;
+
+  /// Simulates the WebView starting to load [url] in the main frame.
+  void simulatePageStarted(String url) => _onPageStarted?.call(url);
+
+  @override
+  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async {
+    _onPageStarted = onPageStarted;
   }
 
   UrlChangeCallback? _onUrlChange;
