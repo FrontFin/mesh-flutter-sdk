@@ -1199,6 +1199,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      const close = '{"type":"close","payload":{"page":"closed"}}';
+
       bool isBlank(Uri? uri) => uri == Uri.parse('about:blank');
 
       testWidgets('on Android an off-list https app link page is unloaded', (
@@ -1229,6 +1231,11 @@ void main() {
         expect(launchedInNewTask, ['okx://wallet']);
         expect(isBlank(webViewController.requestUri), isFalse);
         expect(calls, isEmpty);
+
+        // Link is still the page, so its close still works.
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+        expect(calls, ['success:closed']);
       });
 
       testWidgets('on iOS an https app link only opens the app', (
@@ -1248,19 +1255,30 @@ void main() {
         expect(urlLauncher.launchedUrls, [appLink]);
         expect(isBlank(webViewController.requestUri), isFalse);
         expect(calls, isEmpty);
+
+        // On iOS the URL change can be a link that never loads, so Link is
+        // still the page and its close still works.
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+        expect(calls, ['success:closed']);
       });
 
-      testWidgets('with the whitelist off the app link page stays', (
-        tester,
-      ) async {
+      testWidgets('with the whitelist off the app link page stays but '
+          'cannot use the bridge', (tester) async {
         await open(tester, isDomainWhitelistEnabled: false);
 
         navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
         await tester.pumpAndSettle();
 
         expect(launchedInNewTask, [appLink]);
         expect(isBlank(webViewController.requestUri), isFalse);
         expect(calls, isEmpty);
+        expect(
+          logged,
+          contains('Ignored a bridge message from outside the Link page'),
+        );
       });
     });
   });

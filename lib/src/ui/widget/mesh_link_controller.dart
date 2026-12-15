@@ -204,9 +204,12 @@ class MeshLinkController {
               logger.info('app redirect: ${redactUri(newUri)}');
               unawaited(_launchExternalUri(newUri, isApp: true));
               // A custom scheme never loads a page, but an https app link
-              // can commit one, so that page is checked too.
-              if (newUri.isScheme('http') || newUri.isScheme('https')) {
-                _blockOffListCommit(controller, newUrl, newUri);
+              // can commit one, so that page is checked too. If it stays, on
+              // Android it is now the page the bridge checks.
+              if ((newUri.isScheme('http') || newUri.isScheme('https')) &&
+                  !_blockOffListCommit(controller, newUrl, newUri) &&
+                  _isAndroid) {
+                _setCurrentUri(newUri);
               }
               return;
             }
