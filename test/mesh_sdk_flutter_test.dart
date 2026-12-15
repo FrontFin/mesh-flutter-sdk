@@ -232,6 +232,94 @@ void main() {
       expect(configuration.isDomainWhitelistEnabled, true);
       expect(errorType, null);
     });
+
+    Future<void> openLink(
+      WidgetTester tester, {
+      bool isDomainWhitelistEnabled = true,
+    }) async {
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        isDomainWhitelistEnabled: isDomainWhitelistEnabled,
+        onError: (error) => errorType = error,
+      );
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a page that commits off the whitelist is unloaded', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulateUrlChange('https://evil.com/');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, Uri.parse('about:blank'));
+      expect(errorType, MeshErrorType.connectionError);
+    });
+
+    testWidgets('the blank page after a block is not blocked again', (
+      tester,
+    ) async {
+      final blocked = <String>[];
+      final subscription = logger.onRecord
+          .where((record) => record.message.startsWith('Blocked page'))
+          .listen((record) => blocked.add(record.message));
+      addTearDown(subscription.cancel);
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulateUrlChange('https://evil.com/')
+        ..simulateUrlChange('about:blank');
+      await tester.pumpAndSettle();
+
+      expect(blocked, hasLength(1));
+      expect(webViewController.requestUri, Uri.parse('about:blank'));
+    });
+
+    // iOS reports the URL before the navigation request decides it, and that
+    // request already guards every load.
+    testWidgets('on iOS a URL change alone does not block', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await openLink(tester);
+        final linkUri = webViewController.requestUri;
+
+        navigationDelegate.simulateUrlChange('https://evil.com/');
+        await tester.pumpAndSettle();
+
+        expect(webViewController.requestUri, linkUri);
+        expect(errorType, isNull);
+      } finally {
+        // The test framework checks this before tearDown runs.
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('a whitelisted page that commits stays loaded', (tester) async {
+      await openLink(tester);
+      final linkUri = webViewController.requestUri;
+
+      navigationDelegate.simulateUrlChange('https://link.meshconnect.com/x');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+    });
+
+    testWidgets('a page off the whitelist stays when the check is off', (
+      tester,
+    ) async {
+      await openLink(tester, isDomainWhitelistEnabled: false);
+      final linkUri = webViewController.requestUri;
+
+      navigationDelegate.simulateUrlChange('https://evil.com/');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+    });
   });
 
   group('WebView', () {
@@ -328,7 +416,7 @@ void main() {
     testWidgets('a link token with a query does not reach the logs', (
       tester,
     ) async {
-      await openLink(tester, 'https://link.example.com/?token=$marker');
+      await openLink(tester, 'https://link.meshconnect.com/?token=$marker');
       // The first URL the WebView reports is the loaded link URL.
       navigationDelegate.simulateUrlChange(
         webViewController.requestUri.toString(),
@@ -352,10 +440,10 @@ void main() {
     testWidgets('navigation URLs with code and state do not reach the logs', (
       tester,
     ) async {
-      await openLink(tester, 'https://link.example.com/');
+      await openLink(tester, 'https://link.meshconnect.com/');
 
       for (final url in [
-        'https://link.example.com/oauth/callback?code=$marker&state=$marker',
+        'https://link.meshconnect.com/oauth/callback?code=$marker&state=$marker',
         'https://link.trustwallet.com/open?uri=$marker',
         'trust://wc?uri=$marker',
         'https://blocked.example.org/?code=$marker',

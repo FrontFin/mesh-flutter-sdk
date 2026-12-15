@@ -21,6 +21,37 @@ MeshConfiguration _config({
 
 void main() {
   group('buildLinkUri', () {
+    test('accepts an https link URL', () {
+      expect(buildLinkUri(_config()).scheme, 'https');
+    });
+
+    test('accepts an uppercase HTTPS scheme', () {
+      final uri = buildLinkUri(_config(url: 'HTTPS://link.meshconnect.com/'));
+      expect(uri.scheme, 'https');
+      expect(uri.host, 'link.meshconnect.com');
+    });
+
+    test('rejects a link URL that does not use https', () {
+      for (final url in [
+        'http://link.meshconnect.com/?token=secret',
+        'HTTP://link.meshconnect.com/',
+        'link.meshconnect.com/path',
+        'javascript:alert(1)',
+      ]) {
+        expect(
+          () => buildLinkUri(_config(url: url)),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              isNot(contains('secret')),
+            ),
+          ),
+          reason: url,
+        );
+      }
+    });
+
     test('preserves base URL scheme, host, and path', () {
       final uri = buildLinkUri(_config());
       expect(uri.scheme, 'https');

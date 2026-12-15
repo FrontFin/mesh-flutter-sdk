@@ -130,6 +130,21 @@ class MeshLinkController {
               return;
             }
 
+            // On Android some loads skip the navigation request (for
+            // example a form POST), so check the page that commits too.
+            // iOS asks the navigation request for every load, but reports
+            // the URL before that request is decided, so it skips this.
+            // about:blank is whitelisted, so the blank page below does not
+            // come back here.
+            if (defaultTargetPlatform == TargetPlatform.android &&
+                configuration.isDomainWhitelistEnabled &&
+                !isWhitelistedOrigin(newUrl)) {
+              logger.severe('Blocked page: ${redactUri(newUri)}');
+              unawaited(controller.loadRequest(Uri.parse('about:blank')));
+              onError(MeshErrorType.connectionError);
+              return;
+            }
+
             final isLinkHost = newUri.host == linkHost;
             if (_isExternalAppOpened && isLinkHost) {
               _isExternalAppOpened = false;
