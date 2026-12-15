@@ -1172,6 +1172,97 @@ void main() {
       expect(launchedInNewTask, isEmpty);
       expect(urlLauncher.launchedUrls, [okxUrl]);
     });
+
+    group('an app link that commits', () {
+      const appLink = 'https://foo.app.link/';
+      late List<String> calls;
+      late List<String> logged;
+
+      Future<void> open(
+        WidgetTester tester, {
+        bool isDomainWhitelistEnabled = true,
+      }) async {
+        calls = [];
+        logged = [];
+        final subscription = logger.onRecord.listen(
+          (record) => logged.add(record.message),
+        );
+        addTearDown(subscription.cancel);
+        final configuration = MeshConfiguration(
+          linkToken: validLinkToken,
+          isDomainWhitelistEnabled: isDomainWhitelistEnabled,
+          onError: (error) => calls.add('error:${error.name}'),
+          onSuccess: (payload) => calls.add('success:${payload.page}'),
+        );
+        await tester.pumpWidget(TestApp(configuration: configuration));
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+      }
+
+      bool isBlank(Uri? uri) => uri == Uri.parse('about:blank');
+
+      testWidgets('on Android an off-list https app link page is unloaded', (
+        tester,
+      ) async {
+        await open(tester);
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage('{"type":"close"}');
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, [appLink]);
+        expect(isBlank(webViewController.requestUri), isTrue);
+        expect(calls, ['error:${MeshErrorType.connectionError.name}']);
+        expect(
+          logged,
+          contains('Ignored a bridge message from outside the Link page'),
+        );
+      });
+
+      testWidgets('a custom scheme only opens the app', (tester) async {
+        await open(tester);
+
+        navigationDelegate.simulateUrlChange('okx://wallet');
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['okx://wallet']);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+      });
+
+      testWidgets('on iOS an https app link only opens the app', (
+        tester,
+      ) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        try {
+          await open(tester);
+
+          navigationDelegate.simulateUrlChange(appLink);
+          await tester.pumpAndSettle();
+        } finally {
+          // The test framework checks this before tearDown runs.
+          debugDefaultTargetPlatformOverride = null;
+        }
+
+        expect(urlLauncher.launchedUrls, [appLink]);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+      });
+
+      testWidgets('with the whitelist off the app link page stays', (
+        tester,
+      ) async {
+        await open(tester, isDomainWhitelistEnabled: false);
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, [appLink]);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+      });
+    });
   });
 
   group('Callbacks', () {

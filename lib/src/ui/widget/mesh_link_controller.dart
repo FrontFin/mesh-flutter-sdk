@@ -203,21 +203,15 @@ class MeshLinkController {
             if (isAppUrlChange(newUrl)) {
               logger.info('app redirect: ${redactUri(newUri)}');
               unawaited(_launchExternalUri(newUri, isApp: true));
+              // A custom scheme never loads a page, but an https app link
+              // can commit one, so that page is checked too.
+              if (newUri.isScheme('http') || newUri.isScheme('https')) {
+                _blockOffListCommit(controller, newUrl, newUri);
+              }
               return;
             }
 
-            // On Android some loads skip the navigation request (for
-            // example a form POST), so check the page that commits too.
-            // iOS asks the navigation request for every load, so it skips
-            // this. about:blank is whitelisted, so the blank page below does
-            // not come back here.
-            if (_isAndroid &&
-                configuration.isDomainWhitelistEnabled &&
-                !isWhitelistedOrigin(newUrl)) {
-              logger.severe('Blocked page: ${redactUri(newUri)}');
-              _setCurrentUri(null);
-              unawaited(controller.loadRequest(Uri.parse('about:blank')));
-              onError(MeshErrorType.connectionError);
+            if (_blockOffListCommit(controller, newUrl, newUri)) {
               return;
             }
 
@@ -287,6 +281,24 @@ class MeshLinkController {
     await controller.loadRequest(uri);
 
     _webViewController = controller;
+  }
+
+  /// On Android some loads skip the navigation request (for example a form
+  /// POST), so a page off the whitelist can commit. This unloads it and
+  /// reports connectionError. iOS asks the navigation request for every
+  /// load, so it skips this. about:blank is whitelisted, so the blank page
+  /// does not come back here. Returns true when it blocked the page.
+  bool _blockOffListCommit(WebViewController controller, String url, Uri uri) {
+    if (!_isAndroid ||
+        !configuration.isDomainWhitelistEnabled ||
+        isWhitelistedOrigin(url)) {
+      return false;
+    }
+    logger.severe('Blocked page: ${redactUri(uri)}');
+    _setCurrentUri(null);
+    unawaited(controller.loadRequest(Uri.parse('about:blank')));
+    onError(MeshErrorType.connectionError);
+    return true;
   }
 
   /// A failed load leaves the last page on screen, so read back which page
