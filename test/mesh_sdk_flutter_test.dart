@@ -383,7 +383,8 @@ void main() {
         webViewController.lastJavaScript,
         "window.meshSdkPlatform='flutter';"
         "window.meshSdkVersion='$sdkVersion';"
-        'if(window.location.origin==="https://test_linktoken")'
+        'if(window.location.origin==="https://test_linktoken"'
+        '&&window.accessTokens===undefined)'
         '{window.accessTokens='
         r'"[{\"accountId\":\"id\",'
         r'\"accountName\":\"name\",'
@@ -481,8 +482,12 @@ void main() {
       expect(calls, ['success:closed']);
     });
 
-    testWidgets('a second loaded on the Link page does not inject tokens '
-        'again', (tester) async {
+    // Each loaded sends the token script again. The script itself writes
+    // the tokens only once per page; see access_tokens_script_test.dart,
+    // because these VM tests cannot run JavaScript.
+    testWidgets('every loaded on the Link page sends the guarded tokens', (
+      tester,
+    ) async {
       await openLink(tester);
 
       webViewController
@@ -491,19 +496,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(webViewController.javaScripts, hasLength(2));
-      expect(webViewController.javaScripts.where(injectsTokens), hasLength(1));
-      expect(
-        webViewController.javaScripts.first,
-        contains(
-          'if(window.location.origin==="https://link.meshconnect.com")'
-          '{window.accessTokens=',
-        ),
-      );
-      expect(
-        webViewController.javaScripts.last,
-        "window.meshSdkPlatform='flutter';"
-        "window.meshSdkVersion='$sdkVersion';",
-      );
+      for (final script in webViewController.javaScripts) {
+        expect(
+          script,
+          contains(
+            'if(window.location.origin==="https://link.meshconnect.com"'
+            '&&window.accessTokens===undefined)'
+            '{window.accessTokens=',
+          ),
+        );
+      }
     });
 
     testWidgets('messages from the Link host over http or another port are '
@@ -713,16 +715,167 @@ void main() {
       expect(webViewController.javaScripts.where(injectsTokens), isEmpty);
     });
 
+    testWidgets('a Link page start does not open the bridge', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulatePageStarted(linkUrl);
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('on iOS the first Link page can use the bridge', (
+      tester,
+    ) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate.simulatePageFinished(linkUrl);
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('a late Link URL read does not open the bridge for another '
+        'page', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulateMainFrameError()
+        ..simulatePageStarted(otherPage);
+      read.complete(linkUrl);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a late empty read does not close the bridge for the Link '
+        'page', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulateMainFrameError()
+        ..simulateUrlChange(linkUrl);
+      read.complete(null);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on iOS a loaded sent before the Link page finished runs the '
+        'setup once', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate.simulatePageStarted(otherPage);
+        webViewController.simulateJsMessage(loaded);
+        // The second trip away and back has no dropped message.
+        navigationDelegate
+          ..simulatePageFinished(linkUrl)
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(linkUrl);
+        await tester.pumpAndSettle();
+      });
+
+      expect(webViewController.javaScripts, hasLength(1));
+      expect(
+        webViewController.javaScripts.single,
+        startsWith("window.meshSdkPlatform='flutter';"),
+      );
+    });
+
+    testWidgets('on iOS the setup does not run again when nothing was '
+        'dropped', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(linkUrl);
+        await tester.pumpAndSettle();
+      });
+
+      expect(webViewController.javaScripts, isEmpty);
+    });
+
+    // On iOS the load error of an earlier navigation can arrive after a
+    // Link page start, and currentUrl() then returns the Link URL that has
+    // not loaded yet.
+    testWidgets('on iOS a read of a Link page that is still loading does not '
+        'open the bridge', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(otherPage)
+          ..simulatePageStarted(linkUrl);
+        webViewController.currentUrlValue = linkUrl;
+        navigationDelegate.simulateMainFrameError();
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a Link page start makes an earlier read late', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulateMainFrameError()
+        ..simulatePageStarted(linkUrl);
+      read.complete(null);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on Android a loaded sent before the Link page committed runs '
+        'the setup once', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate.simulatePageStarted(otherPage);
+      webViewController.simulateJsMessage(loaded);
+      navigationDelegate
+        ..simulateUrlChange(linkUrl)
+        ..simulateUrlChange(linkUrl);
+      await tester.pumpAndSettle();
+
+      expect(webViewController.javaScripts, hasLength(1));
+    });
+
     for (final MapEntry(key: message, value: expected) in messages.entries) {
       testWidgets('the Link page still reaches the host: $expected', (
         tester,
       ) async {
         await openLink(tester);
 
-        // Away and back, like an OAuth page that returns to Link.
+        // Away and back, like an OAuth page that returns to Link. On
+        // Android the Link page opens the bridge when it commits.
         navigationDelegate
           ..simulatePageStarted(otherPage)
-          ..simulatePageStarted(linkUrl);
+          ..simulatePageStarted(linkUrl)
+          ..simulateUrlChange(linkUrl);
         webViewController.simulateJsMessage(message);
         await tester.pumpAndSettle();
 

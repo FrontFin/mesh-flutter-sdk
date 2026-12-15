@@ -116,9 +116,9 @@ MeshSdk.show(
 On the `LoadedEvent`, the SDK runs JavaScript to inject context into the page:
 - `window.meshSdkPlatform = 'flutter'` — tells the web UI which SDK is hosting it
 - `window.meshSdkVersion = '<x.y.z>'` — enables backend compatibility checks
-- `window.accessTokens = [...]`: JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty, and only on a page whose own origin is the Link origin
+- `window.accessTokens = [...]`: JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty, only on a page whose own origin is the Link origin, and only if the page has none yet
 
-The bridge drops messages unless the WebView shows the Link page from the link token (https, same host and port). It checks the page, not the sender: iframes inside Link can still post, and on iOS a page that is loading Link can post for a short time. The current page comes from `onPageStarted` and a read of `currentUrl()` after a main-frame load error. Android also uses `onUrlChange`; iOS also uses `onPageFinished`. Each platform skips the other callback, because there it reports URLs that never load. Access tokens are injected once per page load, and the script writes them only if `window.location.origin` is the Link origin. In the short iOS window a page can still fake a result.
+The bridge drops messages unless the WebView shows the Link page from the link token (https, same host and port). It checks the page, not the sender, so iframes inside Link can still post. Another page closes the bridge when `onPageStarted` reports it. The Link page opens it only when it commits (Android `onUrlChange`) or finishes (iOS `onPageFinished`); each platform skips the other callback, because there it reports URLs that never load. After a main-frame load error the SDK reads `currentUrl()`. It drops that result if a newer page event came first, or on iOS if it is a Link URL that is still loading. If Link sent `loaded` before its page was trusted, the SDK runs the `loaded` setup again once the page is trusted. The token script writes the tokens only if `window.location.origin` is the Link origin and the page has no tokens yet, so it is safe to run twice.
 
 ---
 

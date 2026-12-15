@@ -45,17 +45,24 @@ class MeshLinkController {
   late Brightness _brightness;
   bool _isExternalAppOpened = false;
 
-  /// The document the WebView shows now. Null while a blocked page unloads.
-  /// iOS reports URL changes that never load, so only a page load or an
-  /// Android commit moves it.
+  /// The document the bridge trusts. Null while a blocked page unloads.
+  /// Set only through [_setCurrentUri].
   Uri? _currentUri;
 
   /// The Link page from the link token. Only this origin may use the bridge.
   Uri? _linkUri;
 
-  /// Set once the access tokens are in the current page, so a repeated
-  /// `loaded` does not inject them again.
-  bool _tokensInjected = false;
+  /// Counts page starts, commits, finishes and load errors, so a slow
+  /// currentUrl() read can tell that a newer page event came first.
+  int _pageEventCount = 0;
+
+  /// True on iOS from a Link page start until the current page changes. Then
+  /// currentUrl() can return the Link URL before that page loaded.
+  bool _isLinkStartPending = false;
+
+  /// True when the bridge dropped a message since the Link page was last
+  /// trusted. Link may have sent `loaded` before its page was trusted.
+  bool _isMessageDropped = false;
 
   Brightness get brightness => _brightness;
 
@@ -68,6 +75,20 @@ class MeshLinkController {
   /// navigation that is then prevented, and a page finish comes only for a
   /// page that loaded.
   bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Sets the document the bridge trusts. When this makes the Link page
+  /// trusted and a message was dropped before, runs the `loaded` setup again,
+  /// because that message may have been Link's own `loaded`.
+  void _setCurrentUri(Uri? uri) {
+    _pageEventCount++;
+    _isLinkStartPending = false;
+    final wasOnLinkOrigin = _isOnLinkOrigin;
+    _currentUri = uri;
+    if (!wasOnLinkOrigin && _isOnLinkOrigin && _isMessageDropped) {
+      _isMessageDropped = false;
+      unawaited(_onLoaded());
+    }
+  }
 
   /// True when [uri] has the https origin of the Link page from the link
   /// token.
@@ -144,18 +165,25 @@ class MeshLinkController {
           onHttpAuthRequest: (navigation) {
             logger.info('HTTP auth request: ${navigation.host}');
           },
-          // Only a new document changes the origin that may use the bridge.
-          // This runs only for an allowed navigation, so a prevented one
-          // never moves it. A new page also has no tokens yet.
+          // Another page closes the bridge as soon as it starts. A Link page
+          // does not open it here, because the old document still runs until
+          // the Link page commits (Android onUrlChange) or finishes (iOS
+          // onPageFinished).
           onPageStarted: (url) {
-            _currentUri = Uri.tryParse(url);
-            _tokensInjected = false;
+            final uri = Uri.tryParse(url);
+            if (_isLinkOrigin(uri)) {
+              _pageEventCount++;
+              // Android reports the start at commit, so nothing is pending.
+              _isLinkStartPending = !_isAndroid;
+            } else {
+              _setCurrentUri(uri);
+            }
           },
           // On iOS, the page that loaded, also after a redirect that
           // onPageStarted did not see. Android uses onUrlChange for this.
           onPageFinished: (url) {
             if (!_isAndroid) {
-              _currentUri = Uri.tryParse(url);
+              _setCurrentUri(Uri.tryParse(url));
             }
           },
           onUrlChange: (navigation) {
@@ -187,14 +215,14 @@ class MeshLinkController {
                 configuration.isDomainWhitelistEnabled &&
                 !isWhitelistedOrigin(newUrl)) {
               logger.severe('Blocked page: ${redactUri(newUri)}');
-              _currentUri = null;
+              _setCurrentUri(null);
               unawaited(controller.loadRequest(Uri.parse('about:blank')));
               onError(MeshErrorType.connectionError);
               return;
             }
 
             if (_isAndroid) {
-              _currentUri = newUri;
+              _setCurrentUri(newUri);
             }
 
             final isLinkHost = _isLinkOrigin(newUri);
@@ -254,23 +282,33 @@ class MeshLinkController {
       ),
     ]);
 
-    _currentUri = uri;
+    // The first Link page. Nothing else runs in the WebView yet.
+    _setCurrentUri(uri);
     await controller.loadRequest(uri);
 
     _webViewController = controller;
   }
 
   /// A failed load leaves the last page on screen, so read back which page
-  /// that is. If that fails, the bridge stays closed.
+  /// that is. If that fails, the bridge closes. A newer page event wins over
+  /// this read, so a late result is dropped.
   Future<void> _syncCurrentUri(WebViewController controller) async {
+    final eventCount = ++_pageEventCount;
+    Uri? uri;
     try {
       final url = await controller.currentUrl();
-      _currentUri = url == null ? null : Uri.tryParse(url);
+      uri = url == null ? null : Uri.tryParse(url);
     } catch (e) {
       // The error text can echo the URL, so log the type only.
       logger.warning('Could not read the current URL: ${e.runtimeType}');
-      _currentUri = null;
     }
+    // A Link URL read while a Link page loads can be that page, not the one
+    // on screen, so only onPageFinished may open the bridge for it.
+    if (eventCount != _pageEventCount ||
+        (_isLinkStartPending && _isLinkOrigin(uri))) {
+      return;
+    }
+    _setCurrentUri(uri);
   }
 
   void _initStyle(BuildContext context, Uri uri) {
@@ -308,6 +346,7 @@ class MeshLinkController {
     // message, because it can hold tokens.
     if (!_isOnLinkOrigin) {
       logger.warning('Ignored a bridge message from outside the Link page');
+      _isMessageDropped = true;
       return;
     }
 
@@ -426,23 +465,21 @@ class MeshLinkController {
 
     final integrationAccessTokens = configuration.integrationAccessTokens;
     final linkUri = _linkUri;
-    if (integrationAccessTokens.isNotEmpty &&
-        !_tokensInjected &&
-        linkUri != null) {
-      _tokensInjected = true;
+    if (integrationAccessTokens.isNotEmpty && linkUri != null) {
       stringBuffer.write(
         accessTokensScript(linkUri.origin, integrationAccessTokens),
       );
       logger.info('Injecting ${integrationAccessTokens.length} accessToken(s)');
     }
 
-    await _webViewController!.runJavaScript(stringBuffer.toString());
+    await _webViewController?.runJavaScript(stringBuffer.toString());
   }
 }
 
 /// Script that sets `window.accessTokens`, but only when the page that runs
-/// it has the origin [linkOrigin]. A page cannot fake its own origin, so a
-/// page that posts `loaded` while Link loads never gets the tokens.
+/// it has the origin [linkOrigin] and has no tokens yet. A page cannot fake
+/// its own origin, so a page that posts `loaded` while Link loads never gets
+/// the tokens. The script is safe to run more than once per page.
 @visibleForTesting
 String accessTokensScript(
   String linkOrigin,
@@ -451,6 +488,7 @@ String accessTokensScript(
   // Double-encoded so the JS side receives a string, not an object.
   // Link UI expects JSON.parse(window.accessTokens) to work.
   final tokensJsonString = json.encode(tokens.map((e) => e.toJson()).toList());
-  return 'if(window.location.origin===${json.encode(linkOrigin)})'
+  return 'if(window.location.origin===${json.encode(linkOrigin)}'
+      '&&window.accessTokens===undefined)'
       '{window.accessTokens=${json.encode(tokensJsonString)};}';
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -74,8 +75,15 @@ class MockWebViewController extends PlatformWebViewController {
   String? currentUrlValue;
   Exception? currentUrlError;
 
+  /// When set, [currentUrl] waits for this, like a slow platform read.
+  Completer<String?>? currentUrlCompleter;
+
   @override
   Future<String?> currentUrl() async {
+    final completer = currentUrlCompleter;
+    if (completer != null) {
+      return completer.future;
+    }
     final error = currentUrlError;
     if (error != null) {
       throw error;
