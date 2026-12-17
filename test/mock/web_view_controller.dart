@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -70,12 +71,47 @@ class MockWebViewController extends PlatformWebViewController {
     _requestUri = params.uri;
   }
 
-  String? _lastJavaScript;
+  /// What [currentUrl] returns. Set [currentUrlError] to make it throw.
+  String? currentUrlValue;
+  Exception? currentUrlError;
 
-  String? get lastJavaScript => _lastJavaScript;
+  /// When set, [currentUrl] waits for this, like a slow platform read.
+  Completer<String?>? currentUrlCompleter;
+
+  @override
+  Future<String?> currentUrl() async {
+    final completer = currentUrlCompleter;
+    if (completer != null) {
+      return completer.future;
+    }
+    final error = currentUrlError;
+    if (error != null) {
+      throw error;
+    }
+    return currentUrlValue;
+  }
+
+  /// What [canGoBack] returns.
+  bool canGoBackValue = true;
+
+  /// How often the native back ran.
+  int goBackCount = 0;
+
+  @override
+  Future<bool> canGoBack() async => canGoBackValue;
+
+  @override
+  Future<void> goBack() async {
+    goBackCount++;
+  }
+
+  /// Every script run in the page, oldest first.
+  final List<String> javaScripts = [];
+
+  String? get lastJavaScript => javaScripts.lastOrNull;
 
   @override
   Future<void> runJavaScript(String javaScript) async {
-    _lastJavaScript = javaScript;
+    javaScripts.add(javaScript);
   }
 }

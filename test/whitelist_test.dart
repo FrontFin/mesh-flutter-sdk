@@ -47,5 +47,68 @@ void main() {
     test('Returns false for the bare wildcard root', () {
       expect(isWhitelistedOrigin('https://meshpay.com'), isFalse);
     });
+
+    test('Returns true for exact entries with a path or query', () {
+      expect(isWhitelistedOrigin('https://web.meshconnect.com/x?y=1'), isTrue);
+      expect(isWhitelistedOrigin('https://js.stripe.com/v3/'), isTrue);
+      expect(isWhitelistedOrigin('https://front-web-platform-dev/'), isTrue);
+      expect(isWhitelistedOrigin('https://okx.com:443/'), isTrue);
+    });
+
+    test('Returns true for subdomains of wildcard entries', () {
+      expect(isWhitelistedOrigin('https://x.meshconnect.com'), isTrue);
+      expect(isWhitelistedOrigin('https://web.meshconnect.com'), isTrue);
+      expect(isWhitelistedOrigin('https://link.local'), isTrue);
+      expect(isWhitelistedOrigin('https://x.localcan.dev'), isTrue);
+    });
+
+    test('Returns false for host lookalikes of exact entries', () {
+      for (final url in [
+        'https://okx.com.evil.com/',
+        'https://js.stripe.com.evil.com/',
+        'https://front-web-platform-dev.evil.com/',
+        'https://front-web-platform-devil/',
+        'https://app.usercentrics.eu.evil.com/',
+      ]) {
+        expect(isWhitelistedOrigin(url), isFalse, reason: url);
+      }
+    });
+
+    test('Returns false for host lookalikes of wildcard entries', () {
+      expect(isWhitelistedOrigin('https://evilmeshconnect.com/'), isFalse);
+      expect(isWhitelistedOrigin('https://meshconnect.com.evil.com/'), isFalse);
+    });
+
+    test('Returns false when the whitelisted name is only the user info', () {
+      expect(isWhitelistedOrigin('https://google.com@evil.com/'), isFalse);
+      expect(
+        isWhitelistedOrigin('https://x.meshconnect.com@evil.com/'),
+        isFalse,
+      );
+    });
+
+    test('Returns false for http, also on wildcard entries', () {
+      expect(isWhitelistedOrigin('http://x.meshconnect.com/'), isFalse);
+      expect(isWhitelistedOrigin('http://pay.meshpay.com/'), isFalse);
+      expect(isWhitelistedOrigin('http://okx.com/'), isFalse);
+      expect(isWhitelistedOrigin('http://link.local/'), isFalse);
+    });
+
+    test('Returns false for an exact entry on another port', () {
+      expect(isWhitelistedOrigin('https://okx.com:8443/'), isFalse);
+      expect(isWhitelistedOrigin('https://js.stripe.com:444/v3/'), isFalse);
+    });
+
+    test('Returns false for URLs that do not parse', () {
+      expect(isWhitelistedOrigin('https://okx.com:badport/'), isFalse);
+      expect(isWhitelistedOrigin(''), isFalse);
+    });
+
+    // Uri lowercases the scheme and host, as the WebView does.
+    test('Matches the scheme and host in any case', () {
+      expect(isWhitelistedOrigin('HTTPS://X.MeshConnect.COM/'), isTrue);
+      expect(isWhitelistedOrigin('https://OKX.com/'), isTrue);
+      expect(isWhitelistedOrigin('HTTP://OKX.com/'), isFalse);
+    });
   });
 }

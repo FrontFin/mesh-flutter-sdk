@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mesh_sdk_flutter/mesh_sdk_flutter.dart';
 import 'package:mesh_sdk_flutter/src/mesh_sdk_version.dart';
+import 'package:mesh_sdk_flutter/src/util/constants.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 import 'package:mesh_sdk_flutter/src/util/new_task_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -232,6 +233,123 @@ void main() {
       expect(configuration.isDomainWhitelistEnabled, true);
       expect(errorType, null);
     });
+
+    Future<void> openLink(
+      WidgetTester tester, {
+      bool isDomainWhitelistEnabled = true,
+    }) async {
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        isDomainWhitelistEnabled: isDomainWhitelistEnabled,
+        onError: (error) => errorType = error,
+      );
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a page that commits off the whitelist is unloaded', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulateUrlChange('https://evil.com/');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, Uri.parse('about:blank'));
+      expect(errorType, MeshErrorType.connectionError);
+    });
+
+    testWidgets('the blank page after a block is not blocked again', (
+      tester,
+    ) async {
+      final blocked = <String>[];
+      final subscription = logger.onRecord
+          .where((record) => record.message.startsWith('Blocked page'))
+          .listen((record) => blocked.add(record.message));
+      addTearDown(subscription.cancel);
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulateUrlChange('https://evil.com/')
+        ..simulateUrlChange('about:blank');
+      await tester.pumpAndSettle();
+
+      expect(blocked, hasLength(1));
+      expect(webViewController.requestUri, Uri.parse('about:blank'));
+    });
+
+    // iOS reports the URL before the navigation request decides it, and that
+    // request already guards every load.
+    testWidgets('on iOS a URL change alone does not block', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await openLink(tester);
+        final linkUri = webViewController.requestUri;
+
+        navigationDelegate.simulateUrlChange('https://evil.com/');
+        await tester.pumpAndSettle();
+
+        expect(webViewController.requestUri, linkUri);
+        expect(errorType, isNull);
+      } finally {
+        // The test framework checks this before tearDown runs.
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    // The link token host is trusted even when it is not on the whitelist,
+    // as before, because the first load skips the navigation request too.
+    testWidgets('on Android the Link page off the whitelist is not blocked', (
+      tester,
+    ) async {
+      SuccessPayload? success;
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        onError: (error) => errorType = error,
+        onSuccess: (payload) => success = payload,
+      );
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      final linkUri = webViewController.requestUri;
+      expect(isWhitelistedOrigin(linkUri.toString()), isFalse);
+
+      navigationDelegate.simulateUrlChange(linkUri.toString());
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(
+        '{"type":"close","payload":{"page":"closed"}}',
+      );
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+      expect(success?.page, 'closed');
+    });
+
+    testWidgets('a whitelisted page that commits stays loaded', (tester) async {
+      await openLink(tester);
+      final linkUri = webViewController.requestUri;
+
+      navigationDelegate.simulateUrlChange('https://link.meshconnect.com/x');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+    });
+
+    testWidgets('a page off the whitelist stays when the check is off', (
+      tester,
+    ) async {
+      await openLink(tester, isDomainWhitelistEnabled: false);
+      final linkUri = webViewController.requestUri;
+
+      navigationDelegate.simulateUrlChange('https://evil.com/');
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+    });
   });
 
   group('WebView', () {
@@ -282,6 +400,10 @@ void main() {
       await tester.pumpWidget(TestApp(configuration: configuration));
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
+      // The WebView reports the Link page before it can send "loaded".
+      navigationDelegate.simulatePageStarted(
+        webViewController.requestUri.toString(),
+      );
 
       // Simulate the "loaded" event from JS to trigger _onLoaded()
       webViewController.simulateJsMessage('{"type":"loaded","payload":{}}');
@@ -291,14 +413,505 @@ void main() {
         webViewController.lastJavaScript,
         "window.meshSdkPlatform='flutter';"
         "window.meshSdkVersion='$sdkVersion';"
+        'if(window.location.origin==="https://test_linktoken"'
+        '&&!window.__meshSdkTokensSet)'
+        '{window.__meshSdkTokensSet=true;'
         'window.accessTokens='
         r'"[{\"accountId\":\"id\",'
         r'\"accountName\":\"name\",'
         r'\"accessToken\":\"token\",'
         r'\"brokerType\":\"brokerType\",'
-        r'\"brokerName\":\"brokerName\"}]";',
+        r'\"brokerName\":\"brokerName\"}]";}',
       );
     });
+  });
+
+  group('Bridge', () {
+    const loaded = '{"type":"loaded","payload":{}}';
+    const otherPage = 'https://accounts.google.com/signin';
+    const tokens = [
+      IntegrationAccessToken(
+        accountId: 'id',
+        accountName: 'name',
+        accessToken: 'token',
+        brokerType: 'brokerType',
+        brokerName: 'brokerName',
+      ),
+    ];
+    // Each message and the host callback it reaches from the Link page.
+    const messages = {
+      '{"type":"close","payload":{"page":"closed"}}': 'success:closed',
+      '{"type":"done","payload":{"page":"done",'
+              '"selectedIntegration":{"id":"1","name":"Test"}}}':
+          'success:done',
+      '{"type":"transferFinished","payload":{"status":"success",'
+              '"txId":"tx","fromAddress":"0xa","toAddress":"0xb",'
+              '"symbol":"ETH","amount":1,"networkId":"ethereum"}}':
+          'transferFinished',
+      '{"type":"delayedAuthentication","payload":{"brokerType":"robinhood",'
+              '"refreshToken":"rt","brokerName":"Robinhood",'
+              '"brokerBrandInfo":{"brokerLogo":"https://logo.url"}}}':
+          'integrationConnected',
+    };
+
+    late List<String> calls;
+    late String linkUrl;
+
+    Future<void> openLink(WidgetTester tester) async {
+      calls = [];
+      final configuration = MeshConfiguration(
+        // A real Link host.
+        linkToken: base64Encode(utf8.encode('https://link.meshconnect.com/')),
+        integrationAccessTokens: tokens,
+        onSuccess: (payload) => calls.add('success:${payload.page}'),
+        onTransferFinished: (_) => calls.add('transferFinished'),
+        onIntegrationConnected: (_) => calls.add('integrationConnected'),
+        onEvent: (event) => calls.add('event:${event.runtimeType}'),
+      );
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      linkUrl = webViewController.requestUri.toString();
+      navigationDelegate.simulatePageStarted(linkUrl);
+    }
+
+    bool injectsTokens(String script) => script.contains('accessTokens');
+
+    testWidgets('loaded from another page does not inject tokens', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulatePageStarted(otherPage);
+      webViewController.simulateJsMessage(loaded);
+      await tester.pumpAndSettle();
+
+      expect(webViewController.javaScripts.where(injectsTokens), isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    // iOS reports the URL of a navigation before it is decided. A prevented
+    // one (here a wallet host that opens outside) never loads, so Link stays.
+    testWidgets('a URL change without a new page keeps the bridge open', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        UrlLauncherPlatform.instance = MockUrlLauncher();
+        await openLink(tester);
+
+        navigationDelegate.simulateUrlChange('https://link.trustwallet.com/wc');
+        webViewController.simulateJsMessage(
+          '{"type":"close","payload":{"page":"closed"}}',
+        );
+        await tester.pumpAndSettle();
+      } finally {
+        // The test framework checks this before tearDown runs.
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      expect(calls, ['success:closed']);
+    });
+
+    // Each loaded sends the token script again. The script itself writes the
+    // tokens only once per page; see access_tokens_script_test.dart, because
+    // these VM tests cannot run JavaScript.
+    testWidgets('every loaded on the Link page sends the once-per-page token '
+        'script', (tester) async {
+      await openLink(tester);
+
+      webViewController
+        ..simulateJsMessage(loaded)
+        ..simulateJsMessage(loaded);
+      await tester.pumpAndSettle();
+
+      expect(webViewController.javaScripts, hasLength(2));
+      for (final script in webViewController.javaScripts) {
+        expect(
+          script,
+          contains(
+            'if(window.location.origin==="https://link.meshconnect.com"'
+            '&&!window.__meshSdkTokensSet)'
+            '{window.__meshSdkTokensSet=true;window.accessTokens=',
+          ),
+        );
+      }
+    });
+
+    testWidgets('messages from the Link host over http or another port are '
+        'ignored', (tester) async {
+      await openLink(tester);
+      final linkUri = Uri.parse(linkUrl);
+
+      for (final uri in [
+        // Keep port 443, so only the scheme differs.
+        linkUri.replace(scheme: 'http', port: 443),
+        linkUri.replace(port: 8443),
+      ]) {
+        navigationDelegate.simulatePageStarted(uri.toString());
+        messages.keys.forEach(webViewController.simulateJsMessage);
+      }
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a new load of the Link page gets the tokens again', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      webViewController.simulateJsMessage(loaded);
+      navigationDelegate.simulatePageStarted(linkUrl);
+      webViewController.simulateJsMessage(loaded);
+      await tester.pumpAndSettle();
+
+      expect(webViewController.javaScripts.where(injectsTokens), hasLength(2));
+    });
+
+    testWidgets('results and events from another page are ignored', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulatePageStarted(otherPage);
+      messages.keys.forEach(webViewController.simulateJsMessage);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+      expect(find.byType(FilledButton), findsNothing);
+    });
+
+    testWidgets('results and events from a blocked page are ignored', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulateUrlChange('https://evil.com/');
+      messages.keys.forEach(webViewController.simulateJsMessage);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    // A form POST on Android can load a page off the whitelist. The page
+    // start and the URL change can come in either order.
+    for (final pageStartsFirst in [true, false]) {
+      testWidgets('a blocked page that loaded stays cut off from the bridge '
+          '(page start first: $pageStartsFirst)', (tester) async {
+        await openLink(tester);
+        const evil = 'https://evil.com/';
+
+        if (pageStartsFirst) {
+          navigationDelegate
+            ..simulatePageStarted(evil)
+            ..simulateUrlChange(evil);
+        } else {
+          navigationDelegate
+            ..simulateUrlChange(evil)
+            ..simulatePageStarted(evil);
+        }
+        webViewController.simulateJsMessage(loaded);
+        messages.keys.forEach(webViewController.simulateJsMessage);
+        await tester.pumpAndSettle();
+
+        expect(calls, isEmpty);
+        expect(webViewController.javaScripts.where(injectsTokens), isEmpty);
+        expect(webViewController.requestUri, Uri.parse('about:blank'));
+      });
+    }
+
+    const close = '{"type":"close","payload":{"page":"closed"}}';
+
+    Future<void> onIos(Future<void> Function() body) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await body();
+      } finally {
+        // The test framework checks this before tearDown runs.
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+
+    testWidgets('on iOS a redirect back to Link opens the bridge again', (
+      tester,
+    ) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(linkUrl);
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on iOS a failed load of another page keeps Link usable', (
+      tester,
+    ) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate.simulatePageStarted(otherPage);
+        webViewController.currentUrlValue = linkUrl;
+        navigationDelegate.simulateMainFrameError();
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('a failed load keeps the bridge closed when the current URL '
+        'is unknown', (tester) async {
+      await openLink(tester);
+
+      for (final error in [null, Exception('no URL')]) {
+        navigationDelegate.simulatePageStarted(linkUrl);
+        webViewController
+          ..currentUrlValue = null
+          ..currentUrlError = error;
+        navigationDelegate.simulateMainFrameError();
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      }
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('on Android a redirect back to Link opens the bridge again', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulateUrlChange(linkUrl);
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['success:closed']);
+    });
+
+    // Android reports a page finish for every navigation it cancels, also
+    // one that never left Link.
+    testWidgets('on Android a page finish does not move the bridge', (
+      tester,
+    ) async {
+      await openLink(tester);
+
+      navigationDelegate.simulatePageFinished(
+        'https://link.trustwallet.com/wc',
+      );
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on Android a page finish for Link does not open the bridge '
+        'for another page', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulatePageFinished(linkUrl);
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('another page that loaded still cannot post', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulateUrlChange(otherPage)
+        ..simulatePageFinished(otherPage);
+      webViewController
+        ..currentUrlValue = otherPage
+        ..simulateJsMessage(loaded);
+      navigationDelegate.simulateMainFrameError();
+      await tester.pumpAndSettle();
+      messages.keys.forEach(webViewController.simulateJsMessage);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+      expect(webViewController.javaScripts.where(injectsTokens), isEmpty);
+    });
+
+    testWidgets('a Link page start does not open the bridge', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulatePageStarted(linkUrl);
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('on iOS the first Link page can use the bridge', (
+      tester,
+    ) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate.simulatePageFinished(linkUrl);
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('a late Link URL read does not open the bridge for another '
+        'page', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulateMainFrameError()
+        ..simulatePageStarted(otherPage);
+      read.complete(linkUrl);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a late empty read does not close the bridge for the Link '
+        'page', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulatePageStarted(otherPage)
+        ..simulateMainFrameError()
+        ..simulateUrlChange(linkUrl);
+      read.complete(null);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on iOS a loaded sent before the Link page finished runs the '
+        'setup once', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate.simulatePageStarted(otherPage);
+        webViewController.simulateJsMessage(loaded);
+        // The second trip away and back has no dropped message.
+        navigationDelegate
+          ..simulatePageFinished(linkUrl)
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(linkUrl);
+        await tester.pumpAndSettle();
+      });
+
+      expect(webViewController.javaScripts, hasLength(1));
+      expect(
+        webViewController.javaScripts.single,
+        startsWith("window.meshSdkPlatform='flutter';"),
+      );
+    });
+
+    testWidgets('on iOS the setup does not run again when nothing was '
+        'dropped', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(linkUrl);
+        await tester.pumpAndSettle();
+      });
+
+      expect(webViewController.javaScripts, isEmpty);
+    });
+
+    // On iOS the load error of an earlier navigation can arrive after a
+    // Link page start, and currentUrl() then returns the Link URL that has
+    // not loaded yet.
+    testWidgets('on iOS a read of a Link page that is still loading does not '
+        'open the bridge', (tester) async {
+      await onIos(() async {
+        await openLink(tester);
+
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageFinished(otherPage)
+          ..simulatePageStarted(linkUrl);
+        webViewController.currentUrlValue = linkUrl;
+        navigationDelegate.simulateMainFrameError();
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+      });
+
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a Link page start makes an earlier read late', (tester) async {
+      await openLink(tester);
+      final read = Completer<String?>();
+      webViewController.currentUrlCompleter = read;
+
+      navigationDelegate
+        ..simulateMainFrameError()
+        ..simulatePageStarted(linkUrl);
+      read.complete(null);
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(close);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['success:closed']);
+    });
+
+    testWidgets('on Android a loaded sent before the Link page committed runs '
+        'the setup once', (tester) async {
+      await openLink(tester);
+
+      navigationDelegate.simulatePageStarted(otherPage);
+      webViewController.simulateJsMessage(loaded);
+      navigationDelegate
+        ..simulateUrlChange(linkUrl)
+        ..simulateUrlChange(linkUrl);
+      await tester.pumpAndSettle();
+
+      expect(webViewController.javaScripts, hasLength(1));
+    });
+
+    for (final MapEntry(key: message, value: expected) in messages.entries) {
+      testWidgets('the Link page still reaches the host: $expected', (
+        tester,
+      ) async {
+        await openLink(tester);
+
+        // Away and back, like an OAuth page that returns to Link. On
+        // Android the Link page opens the bridge when it commits.
+        navigationDelegate
+          ..simulatePageStarted(otherPage)
+          ..simulatePageStarted(linkUrl)
+          ..simulateUrlChange(linkUrl);
+        webViewController.simulateJsMessage(message);
+        await tester.pumpAndSettle();
+
+        expect(calls, contains(expected));
+      });
+    }
   });
 
   group('URL logging', () {
@@ -328,7 +941,7 @@ void main() {
     testWidgets('a link token with a query does not reach the logs', (
       tester,
     ) async {
-      await openLink(tester, 'https://link.example.com/?token=$marker');
+      await openLink(tester, 'https://link.meshconnect.com/?token=$marker');
       // The first URL the WebView reports is the loaded link URL.
       navigationDelegate.simulateUrlChange(
         webViewController.requestUri.toString(),
@@ -352,10 +965,10 @@ void main() {
     testWidgets('navigation URLs with code and state do not reach the logs', (
       tester,
     ) async {
-      await openLink(tester, 'https://link.example.com/');
+      await openLink(tester, 'https://link.meshconnect.com/');
 
       for (final url in [
-        'https://link.example.com/oauth/callback?code=$marker&state=$marker',
+        'https://link.meshconnect.com/oauth/callback?code=$marker&state=$marker',
         'https://link.trustwallet.com/open?uri=$marker',
         'trust://wc?uri=$marker',
         'https://blocked.example.org/?code=$marker',
@@ -588,6 +1201,162 @@ void main() {
 
       expect(launchedInNewTask, isEmpty);
       expect(urlLauncher.launchedUrls, [okxUrl]);
+    });
+
+    group('an app link that commits', () {
+      const appLink = 'https://foo.app.link/';
+      late List<String> calls;
+      late List<String> logged;
+
+      Future<void> open(
+        WidgetTester tester, {
+        bool isDomainWhitelistEnabled = true,
+      }) async {
+        calls = [];
+        logged = [];
+        final subscription = logger.onRecord.listen(
+          (record) => logged.add(record.message),
+        );
+        addTearDown(subscription.cancel);
+        final configuration = MeshConfiguration(
+          linkToken: validLinkToken,
+          isDomainWhitelistEnabled: isDomainWhitelistEnabled,
+          onError: (error) => calls.add('error:${error.name}'),
+          onSuccess: (payload) => calls.add('success:${payload.page}'),
+        );
+        await tester.pumpWidget(TestApp(configuration: configuration));
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+      }
+
+      const close = '{"type":"close","payload":{"page":"closed"}}';
+
+      bool isBlank(Uri? uri) => uri == Uri.parse('about:blank');
+
+      const ignored = 'Ignored a bridge message from outside the Link page';
+
+      testWidgets('on Android an off-list https app link page goes back to '
+          'Link without an error', (tester) async {
+        await open(tester);
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, [appLink]);
+        expect(webViewController.goBackCount, 1);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+        expect(logged, contains(ignored));
+      });
+
+      testWidgets('on Android an off-list app link page with no page before '
+          'it goes blank without an error', (tester) async {
+        await open(tester);
+        webViewController.canGoBackValue = false;
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+
+        expect(webViewController.goBackCount, 0);
+        expect(isBlank(webViewController.requestUri), isTrue);
+        expect(calls, isEmpty);
+      });
+
+      bool isScriptBack(String script) => script == 'window.history.go(-1)';
+
+      // The off-list page could stop a script back, so it gets the native
+      // back once and no script back.
+      testWidgets('on Android an off-list app link page goes back once when '
+          'an app is already open', (tester) async {
+        await open(tester);
+        await navigationDelegate.simulateNavigationRequest('trust://wc');
+        await tester.pumpAndSettle();
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['trust://wc']);
+        expect(webViewController.goBackCount, 1);
+        expect(webViewController.javaScripts.where(isScriptBack), isEmpty);
+        expect(calls, isEmpty);
+      });
+
+      testWidgets('an app link that is not an off-list page still goes back '
+          'with the script when an app is already open', (tester) async {
+        await open(tester, isDomainWhitelistEnabled: false);
+        await navigationDelegate.simulateNavigationRequest('trust://wc');
+        await tester.pumpAndSettle();
+
+        navigationDelegate
+          ..simulateUrlChange(appLink)
+          ..simulateUrlChange('okx://wallet');
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['trust://wc']);
+        expect(webViewController.goBackCount, 0);
+        expect(webViewController.javaScripts.where(isScriptBack), hasLength(2));
+      });
+
+      testWidgets('a custom scheme only opens the app', (tester) async {
+        await open(tester);
+
+        navigationDelegate.simulateUrlChange('okx://wallet');
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['okx://wallet']);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+
+        // Link is still the page, so its close still works.
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+        expect(calls, ['success:closed']);
+      });
+
+      testWidgets('on iOS an https app link only opens the app', (
+        tester,
+      ) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        try {
+          await open(tester);
+
+          navigationDelegate.simulateUrlChange(appLink);
+          await tester.pumpAndSettle();
+        } finally {
+          // The test framework checks this before tearDown runs.
+          debugDefaultTargetPlatformOverride = null;
+        }
+
+        expect(urlLauncher.launchedUrls, [appLink]);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+
+        // On iOS the URL change can be a link that never loads, so Link is
+        // still the page and its close still works.
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+        expect(calls, ['success:closed']);
+      });
+
+      testWidgets('with the whitelist off the app link page stays but '
+          'cannot use the bridge', (tester) async {
+        await open(tester, isDomainWhitelistEnabled: false);
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+        webViewController.simulateJsMessage(close);
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, [appLink]);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+        expect(
+          logged,
+          contains('Ignored a bridge message from outside the Link page'),
+        );
+      });
     });
   });
 

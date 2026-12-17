@@ -1,3 +1,10 @@
+## 1.1.25
+
+### Security
+- The allowlist accepts https pages only and matches exact hosts.
+- On Android, pages off the allowlist are also blocked when they load from a form POST.
+- Only the Link page can send events and results, and only it gets the access tokens.
+
 ## 1.1.24
 
 ### Fixed

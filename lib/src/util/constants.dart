@@ -1,27 +1,43 @@
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 
 bool isWhitelistedOrigin(String url) {
-  try {
-    if (url == 'about:blank') {
-      return true;
-    }
+  if (url == 'about:blank') {
+    return true;
+  }
 
-    return _whitelistedOrigins.any((origin) {
-      if (origin.startsWith('*.')) {
-        // Wildcard origin, e.g. "*.meshconnect.com" -> ".meshconnect.com".
-        // Keeping the dot stops lookalikes like "evilmeshconnect.com".
-        final root = origin.substring(1);
-        final uri = Uri.parse(url);
-        final host = uri.host;
-
-        return host.endsWith(root) && host.length > root.length;
-      }
-
-      return url.startsWith(origin);
-    });
-  } catch (e) {
+  final urlUri = Uri.tryParse(url);
+  if (urlUri == null || urlUri.scheme != 'https') {
     return false;
   }
+
+  for (final origin in _whitelistedOrigins) {
+    if (origin.startsWith('*.')) {
+      // Wildcard origin, e.g. "*.meshconnect.com" -> ".meshconnect.com".
+      // Keeping the dot stops lookalikes like "evilmeshconnect.com".
+      final root = origin.substring(1);
+      final host = urlUri.host;
+      if (host.endsWith(root) && host.length > root.length) {
+        return true;
+      }
+      continue;
+    }
+
+    final originUri = Uri.tryParse(origin);
+    if (originUri == null) {
+      logger.severe('Invalid whitelisted origin format: $origin');
+      continue;
+    }
+
+    // Compare scheme, host and port exactly. A prefix match would let
+    // lookalikes like https://okx.com.evil.com through.
+    if (urlUri.scheme == originUri.scheme &&
+        urlUri.host == originUri.host &&
+        urlUri.port == originUri.port) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 bool isExternallyOpenedOrigin(String url) {

@@ -116,7 +116,9 @@ MeshSdk.show(
 On the `LoadedEvent`, the SDK runs JavaScript to inject context into the page:
 - `window.meshSdkPlatform = 'flutter'` — tells the web UI which SDK is hosting it
 - `window.meshSdkVersion = '<x.y.z>'` — enables backend compatibility checks
-- `window.accessTokens = [...]` — JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty
+- `window.accessTokens = [...]`: JSON array of cached broker tokens for returning users (skips re-auth); only set when `integrationAccessTokens` is non-empty, only on a page whose own origin is the Link origin, and once per page
+
+The bridge drops messages unless the WebView shows the Link page from the link token (https, same host and port). It checks the page, not the sender, so iframes inside Link can still post. Another page closes the bridge when `onPageStarted` reports it. The Link page opens it only when it commits (Android `onUrlChange`) or finishes (iOS `onPageFinished`); each platform skips the other callback, because there it reports URLs that never load. On iOS, a Link URL that redirects to another page keeps the bridge open until that page finishes loading. After a main-frame load error the SDK reads `currentUrl()`. It drops that result if a newer page event came first, or on iOS if it is a Link URL that is still loading. If Link sent `loaded` before its page was trusted, the SDK runs the `loaded` setup again once the page is trusted. The token script writes the tokens once per page, and only if `window.location.origin` is the Link origin. The once check uses the SDK marker `window.__meshSdkTokensSet`, so the value Link itself gives `window.accessTokens` does not matter, and the script is safe to run twice.
 
 ---
 
@@ -135,6 +137,8 @@ The Android SDK (`mesh-android-sdk`) does the same thing in Kotlin. The two SDKs
 - **Whitelisted** (render in WebView): wildcard and explicit origins covering Mesh, WalletConnect, OKX, Gemini, Robinhood, Google, hCaptcha, Stripe, Usercentrics, and others. `lib/src/util/constants.dart` (`_whitelistedOrigins`) is the authoritative list — do not rely on any summary here.
 - **Externally opened** (iOS: `url_launcher`; Android: `launchInNewTask`, a VIEW intent with `FLAG_ACTIVITY_NEW_TASK`): Trust Wallet, Uphold, Rabby, Binance, OKX, MetaMask, Phantom, Solflare, Coinbase, Exodus. See `_externallyOpenedOrigins` in `constants.dart`.
 - **Everything else**: blocked
+
+Only https pages pass (and `about:blank`). Exact entries match on scheme, host and port. The check runs on each navigation request. On Android it runs again when a page commits (`onUrlChange`), because some loads skip the request; a committed page off the list is replaced with `about:blank` and reported as `connectionError`. The Android commit check never blocks the Link page from the link token. An off-list https app link page that commits only closes the bridge and goes back to Link, with no error, because the app launch already handled it. iOS skips the second check, because it reports the URL before the request is decided.
 
 Clients can disable the whitelist via `MeshConfiguration` for custom flows, but this is not recommended.
 
