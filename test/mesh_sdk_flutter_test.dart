@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mesh_sdk_flutter/mesh_sdk_flutter.dart';
 import 'package:mesh_sdk_flutter/src/mesh_sdk_version.dart';
+import 'package:mesh_sdk_flutter/src/util/constants.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 import 'package:mesh_sdk_flutter/src/util/new_task_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -297,6 +298,35 @@ void main() {
       }
     });
 
+    // The link token host is trusted even when it is not on the whitelist,
+    // as before, because the first load skips the navigation request too.
+    testWidgets('on Android the Link page off the whitelist is not blocked', (
+      tester,
+    ) async {
+      SuccessPayload? success;
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        onError: (error) => errorType = error,
+        onSuccess: (payload) => success = payload,
+      );
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      final linkUri = webViewController.requestUri;
+      expect(isWhitelistedOrigin(linkUri.toString()), isFalse);
+
+      navigationDelegate.simulateUrlChange(linkUri.toString());
+      await tester.pumpAndSettle();
+      webViewController.simulateJsMessage(
+        '{"type":"close","payload":{"page":"closed"}}',
+      );
+      await tester.pumpAndSettle();
+
+      expect(webViewController.requestUri, linkUri);
+      expect(errorType, isNull);
+      expect(success?.page, 'closed');
+    });
+
     testWidgets('a whitelisted page that commits stays loaded', (tester) async {
       await openLink(tester);
       final linkUri = webViewController.requestUri;
@@ -429,7 +459,7 @@ void main() {
     Future<void> openLink(WidgetTester tester) async {
       calls = [];
       final configuration = MeshConfiguration(
-        // A whitelisted host, so an Android commit of it is not blocked.
+        // A real Link host.
         linkToken: base64Encode(utf8.encode('https://link.meshconnect.com/')),
         integrationAccessTokens: tokens,
         onSuccess: (payload) => calls.add('success:${payload.page}'),
@@ -1203,23 +1233,57 @@ void main() {
 
       bool isBlank(Uri? uri) => uri == Uri.parse('about:blank');
 
-      testWidgets('on Android an off-list https app link page is unloaded', (
-        tester,
-      ) async {
+      const ignored = 'Ignored a bridge message from outside the Link page';
+
+      testWidgets('on Android an off-list https app link page goes back to '
+          'Link without an error', (tester) async {
         await open(tester);
 
         navigationDelegate.simulateUrlChange(appLink);
         await tester.pumpAndSettle();
-        webViewController.simulateJsMessage('{"type":"close"}');
+        webViewController.simulateJsMessage(close);
         await tester.pumpAndSettle();
 
         expect(launchedInNewTask, [appLink]);
+        expect(webViewController.goBackCount, 1);
+        expect(isBlank(webViewController.requestUri), isFalse);
+        expect(calls, isEmpty);
+        expect(logged, contains(ignored));
+      });
+
+      testWidgets('on Android an off-list app link page with no page before '
+          'it goes blank without an error', (tester) async {
+        await open(tester);
+        webViewController.canGoBackValue = false;
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+
+        expect(webViewController.goBackCount, 0);
         expect(isBlank(webViewController.requestUri), isTrue);
-        expect(calls, ['error:${MeshErrorType.connectionError.name}']);
+        expect(calls, isEmpty);
+      });
+
+      // The launch itself goes back when an app is already open, so the page
+      // must not go back a second time.
+      testWidgets('on Android an off-list app link page goes back once when '
+          'an app is already open', (tester) async {
+        await open(tester);
+        await navigationDelegate.simulateNavigationRequest('trust://wc');
+        await tester.pumpAndSettle();
+
+        navigationDelegate.simulateUrlChange(appLink);
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['trust://wc']);
+        expect(webViewController.goBackCount, 0);
         expect(
-          logged,
-          contains('Ignored a bridge message from outside the Link page'),
+          webViewController.javaScripts.where(
+            (script) => script == 'window.history.go(-1)',
+          ),
+          hasLength(1),
         );
+        expect(calls, isEmpty);
       });
 
       testWidgets('a custom scheme only opens the app', (tester) async {

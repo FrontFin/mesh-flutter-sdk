@@ -138,7 +138,7 @@ The Android SDK (`mesh-android-sdk`) does the same thing in Kotlin. The two SDKs
 - **Externally opened** (iOS: `url_launcher`; Android: `launchInNewTask`, a VIEW intent with `FLAG_ACTIVITY_NEW_TASK`): Trust Wallet, Uphold, Rabby, Binance, OKX, MetaMask, Phantom, Solflare, Coinbase, Exodus. See `_externallyOpenedOrigins` in `constants.dart`.
 - **Everything else**: blocked
 
-Only https pages pass. Exact entries match on scheme, host and port. The check runs on each navigation request. On Android it runs again when a page commits (`onUrlChange`), because some loads skip the request; a committed page off the list is replaced with `about:blank` and reported as `connectionError`. iOS skips the second check, because it reports the URL before the request is decided.
+Only https pages pass. Exact entries match on scheme, host and port. The check runs on each navigation request. On Android it runs again when a page commits (`onUrlChange`), because some loads skip the request; a committed page off the list is replaced with `about:blank` and reported as `connectionError`. The Link page from the link token is never blocked. An off-list https app link page that commits only closes the bridge and goes back to Link, with no error, because the app launch already handled it. iOS skips the second check, because it reports the URL before the request is decided.
 
 Clients can disable the whitelist via `MeshConfiguration` for custom flows, but this is not recommended.
 

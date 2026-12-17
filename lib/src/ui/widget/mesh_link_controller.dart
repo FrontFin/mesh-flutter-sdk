@@ -202,19 +202,34 @@ class MeshLinkController {
 
             if (isAppUrlChange(newUrl)) {
               logger.info('app redirect: ${redactUri(newUri)}');
+              // When an app is already open, the launch goes back itself.
+              final isLaunchGoingBack = _isExternalAppOpened;
               unawaited(_launchExternalUri(newUri, isApp: true));
               // A custom scheme never loads a page, but an https app link
-              // can commit one, so that page is checked too. If it stays, on
-              // Android it is now the page the bridge checks.
-              if ((newUri.isScheme('http') || newUri.isScheme('https')) &&
-                  !_blockOffListCommit(controller, newUrl, newUri) &&
-                  _isAndroid) {
+              // can commit one on Android. The launch handled the
+              // navigation, so an off-list page is only left, with no
+              // error. A page that stays is now the page the bridge checks.
+              if (!_isAndroid ||
+                  !(newUri.isScheme('http') || newUri.isScheme('https'))) {
+                return;
+              }
+              if (_isOffListCommit(newUrl, newUri)) {
+                logger.severe('Left app link page: ${redactUri(newUri)}');
+                _setCurrentUri(null);
+                if (!isLaunchGoingBack) {
+                  unawaited(_leavePage(controller));
+                }
+              } else {
                 _setCurrentUri(newUri);
               }
               return;
             }
 
-            if (_blockOffListCommit(controller, newUrl, newUri)) {
+            if (_isOffListCommit(newUrl, newUri)) {
+              logger.severe('Blocked page: ${redactUri(newUri)}');
+              _setCurrentUri(null);
+              unawaited(controller.loadRequest(_blankUri));
+              onError(MeshErrorType.connectionError);
               return;
             }
 
@@ -286,22 +301,29 @@ class MeshLinkController {
     _webViewController = controller;
   }
 
+  static final _blankUri = Uri.parse('about:blank');
+
   /// On Android some loads skip the navigation request (for example a form
-  /// POST), so a page off the whitelist can commit. This unloads it and
-  /// reports connectionError. iOS asks the navigation request for every
-  /// load, so it skips this. about:blank is whitelisted, so the blank page
-  /// does not come back here. Returns true when it blocked the page.
-  bool _blockOffListCommit(WebViewController controller, String url, Uri uri) {
-    if (!_isAndroid ||
-        !configuration.isDomainWhitelistEnabled ||
-        isWhitelistedOrigin(url)) {
-      return false;
+  /// POST), so a page off the whitelist can commit. True for such a page.
+  /// The Link page from the link token is never off the list, like the
+  /// first load, which skips the navigation request too. iOS asks the
+  /// navigation request for every load, so it skips this. about:blank is
+  /// whitelisted, so a blank page does not come back here.
+  bool _isOffListCommit(String url, Uri uri) =>
+      _isAndroid &&
+      configuration.isDomainWhitelistEnabled &&
+      !isWhitelistedOrigin(url) &&
+      !_isLinkOrigin(uri);
+
+  /// Leaves the page on screen: back to the page before it (Link) when there
+  /// is one, else a blank page. Uses the native back, because the page on
+  /// screen is not trusted to run the history script.
+  Future<void> _leavePage(WebViewController controller) async {
+    if (await controller.canGoBack()) {
+      await controller.goBack();
+    } else {
+      await controller.loadRequest(_blankUri);
     }
-    logger.severe('Blocked page: ${redactUri(uri)}');
-    _setCurrentUri(null);
-    unawaited(controller.loadRequest(Uri.parse('about:blank')));
-    onError(MeshErrorType.connectionError);
-    return true;
   }
 
   /// A failed load leaves the last page on screen, so read back which page

@@ -91,6 +91,20 @@ class MockWebViewController extends PlatformWebViewController {
     return currentUrlValue;
   }
 
+  /// What [canGoBack] returns.
+  bool canGoBackValue = true;
+
+  /// How often the native back ran.
+  int goBackCount = 0;
+
+  @override
+  Future<bool> canGoBack() async => canGoBackValue;
+
+  @override
+  Future<void> goBack() async {
+    goBackCount++;
+  }
+
   /// Every script run in the page, oldest first.
   final List<String> javaScripts = [];
 
