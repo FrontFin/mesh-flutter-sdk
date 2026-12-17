@@ -17,7 +17,8 @@ const _tokens = [
 /// The origin the script compares against, read back as JSON.
 String _checkedOrigin(String script) {
   final match = RegExp(
-    r'^if\(window\.location\.origin===("(?:[^"\\]|\\.)*")\)\{',
+    r'^if\(window\.location\.origin===("(?:[^"\\]|\\.)*")'
+    r'&&!window\.__meshSdkTokensSet\)\{',
   ).firstMatch(script);
   expect(match, isNotNull, reason: script);
   return json.decode(match!.group(1)!) as String;
@@ -26,7 +27,7 @@ String _checkedOrigin(String script) {
 void main() {
   group('accessTokensScript', () {
     // These VM tests cannot run JavaScript, so they check the script text.
-    test('writes the tokens only on the Link origin', () {
+    test('writes the tokens once per page and only on the Link origin', () {
       final script = accessTokensScript(
         'https://link.meshconnect.com',
         _tokens,
@@ -34,8 +35,10 @@ void main() {
 
       expect(
         script,
-        'if(window.location.origin==="https://link.meshconnect.com")'
-        '{window.accessTokens='
+        'if(window.location.origin==="https://link.meshconnect.com"'
+        '&&!window.__meshSdkTokensSet)'
+        '{window.__meshSdkTokensSet=true;'
+        'window.accessTokens='
         r'"[{\"accountId\":\"id\",'
         r'\"accountName\":\"name\",'
         r'\"accessToken\":\"token\",'
@@ -45,7 +48,7 @@ void main() {
     });
 
     // Link can set window.accessTokens to null or empty before the SDK
-    // writes. The only condition is the origin, so the tokens still go in.
+    // writes. The condition does not read it, so the tokens still go in.
     test('writes the tokens when the page already set them to null', () {
       final script = accessTokensScript(
         'https://link.meshconnect.com',
@@ -54,7 +57,22 @@ void main() {
       final condition = script.substring(0, script.indexOf('{'));
 
       expect(condition, isNot(contains('accessTokens')));
-      expect(script, contains('{window.accessTokens="'));
+      expect(condition, contains('&&!window.__meshSdkTokensSet'));
+    });
+
+    // The block sets the SDK marker, so a second run on the same page, for
+    // example a replayed loaded plus Link's own loaded, writes nothing.
+    test('sets the marker in the same block as the tokens', () {
+      final script = accessTokensScript(
+        'https://link.meshconnect.com',
+        _tokens,
+      );
+      final block = script.substring(script.indexOf('{'));
+
+      expect(
+        block,
+        startsWith('{window.__meshSdkTokensSet=true;window.accessTokens='),
+      );
     });
 
     // The browser reports location.origin with a lowercase host, no path,

@@ -513,10 +513,11 @@ class MeshLinkController {
   }
 }
 
-/// Script that sets `window.accessTokens`, but only when the page that runs
-/// it has the origin [linkOrigin]. A page cannot fake its own origin, so a
-/// page that posts `loaded` while Link loads never gets the tokens. Each run
-/// writes the same value, so it is safe to run more than once per page.
+/// Script that sets `window.accessTokens` once per page, and only when the
+/// page that runs it has the origin [linkOrigin]. A page cannot fake its own
+/// origin, so a page that posts `loaded` while Link loads never gets the
+/// tokens. The once check uses a marker that belongs to the SDK, so the value
+/// Link itself gives `window.accessTokens` does not matter.
 @visibleForTesting
 String accessTokensScript(
   String linkOrigin,
@@ -525,6 +526,11 @@ String accessTokensScript(
   // Double-encoded so the JS side receives a string, not an object.
   // Link UI expects JSON.parse(window.accessTokens) to work.
   final tokensJsonString = json.encode(tokens.map((e) => e.toJson()).toList());
-  return 'if(window.location.origin===${json.encode(linkOrigin)})'
-      '{window.accessTokens=${json.encode(tokensJsonString)};}';
+  return 'if(window.location.origin===${json.encode(linkOrigin)}'
+      '&&!window.$_tokensMarker)'
+      '{window.$_tokensMarker=true;'
+      'window.accessTokens=${json.encode(tokensJsonString)};}';
 }
+
+/// Set on a page once the SDK wrote the access tokens there.
+const _tokensMarker = '__meshSdkTokensSet';

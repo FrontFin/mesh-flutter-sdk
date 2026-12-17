@@ -413,8 +413,10 @@ void main() {
         webViewController.lastJavaScript,
         "window.meshSdkPlatform='flutter';"
         "window.meshSdkVersion='$sdkVersion';"
-        'if(window.location.origin==="https://test_linktoken")'
-        '{window.accessTokens='
+        'if(window.location.origin==="https://test_linktoken"'
+        '&&!window.__meshSdkTokensSet)'
+        '{window.__meshSdkTokensSet=true;'
+        'window.accessTokens='
         r'"[{\"accountId\":\"id\",'
         r'\"accountName\":\"name\",'
         r'\"accessToken\":\"token\",'
@@ -511,12 +513,11 @@ void main() {
       expect(calls, ['success:closed']);
     });
 
-    // Each loaded sends the token script again. A second run writes the
-    // same value; see access_tokens_script_test.dart, because these VM tests
-    // cannot run JavaScript.
-    testWidgets('every loaded on the Link page sends the guarded tokens', (
-      tester,
-    ) async {
+    // Each loaded sends the token script again. The script itself writes the
+    // tokens only once per page; see access_tokens_script_test.dart, because
+    // these VM tests cannot run JavaScript.
+    testWidgets('every loaded on the Link page sends the once-per-page token '
+        'script', (tester) async {
       await openLink(tester);
 
       webViewController
@@ -529,8 +530,9 @@ void main() {
         expect(
           script,
           contains(
-            'if(window.location.origin==="https://link.meshconnect.com")'
-            '{window.accessTokens=',
+            'if(window.location.origin==="https://link.meshconnect.com"'
+            '&&!window.__meshSdkTokensSet)'
+            '{window.__meshSdkTokensSet=true;window.accessTokens=',
           ),
         );
       }
