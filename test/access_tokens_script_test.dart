@@ -17,8 +17,7 @@ const _tokens = [
 /// The origin the script compares against, read back as JSON.
 String _checkedOrigin(String script) {
   final match = RegExp(
-    r'^if\(window\.location\.origin===("(?:[^"\\]|\\.)*")'
-    r'&&window\.accessTokens===undefined\)\{',
+    r'^if\(window\.location\.origin===("(?:[^"\\]|\\.)*")\)\{',
   ).firstMatch(script);
   expect(match, isNotNull, reason: script);
   return json.decode(match!.group(1)!) as String;
@@ -27,28 +26,36 @@ String _checkedOrigin(String script) {
 void main() {
   group('accessTokensScript', () {
     // These VM tests cannot run JavaScript, so they check the script text.
-    // The undefined check makes a second run on the same page do nothing.
-    test(
-      'writes the tokens only on the Link origin and only once per page',
-      () {
-        final script = accessTokensScript(
-          'https://link.meshconnect.com',
-          _tokens,
-        );
+    test('writes the tokens only on the Link origin', () {
+      final script = accessTokensScript(
+        'https://link.meshconnect.com',
+        _tokens,
+      );
 
-        expect(
-          script,
-          'if(window.location.origin==="https://link.meshconnect.com"'
-          '&&window.accessTokens===undefined)'
-          '{window.accessTokens='
-          r'"[{\"accountId\":\"id\",'
-          r'\"accountName\":\"name\",'
-          r'\"accessToken\":\"token\",'
-          r'\"brokerType\":\"brokerType\",'
-          r'\"brokerName\":\"brokerName\"}]";}',
-        );
-      },
-    );
+      expect(
+        script,
+        'if(window.location.origin==="https://link.meshconnect.com")'
+        '{window.accessTokens='
+        r'"[{\"accountId\":\"id\",'
+        r'\"accountName\":\"name\",'
+        r'\"accessToken\":\"token\",'
+        r'\"brokerType\":\"brokerType\",'
+        r'\"brokerName\":\"brokerName\"}]";}',
+      );
+    });
+
+    // Link can set window.accessTokens to null or empty before the SDK
+    // writes. The only condition is the origin, so the tokens still go in.
+    test('writes the tokens when the page already set them to null', () {
+      final script = accessTokensScript(
+        'https://link.meshconnect.com',
+        _tokens,
+      );
+      final condition = script.substring(0, script.indexOf('{'));
+
+      expect(condition, isNot(contains('accessTokens')));
+      expect(script, contains('{window.accessTokens="'));
+    });
 
     // The browser reports location.origin with a lowercase host, no path,
     // and no port when it is 443. Uri.origin gives the same string.

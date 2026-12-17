@@ -514,9 +514,9 @@ class MeshLinkController {
 }
 
 /// Script that sets `window.accessTokens`, but only when the page that runs
-/// it has the origin [linkOrigin] and has no tokens yet. A page cannot fake
-/// its own origin, so a page that posts `loaded` while Link loads never gets
-/// the tokens. The script is safe to run more than once per page.
+/// it has the origin [linkOrigin]. A page cannot fake its own origin, so a
+/// page that posts `loaded` while Link loads never gets the tokens. Each run
+/// writes the same value, so it is safe to run more than once per page.
 @visibleForTesting
 String accessTokensScript(
   String linkOrigin,
@@ -525,7 +525,6 @@ String accessTokensScript(
   // Double-encoded so the JS side receives a string, not an object.
   // Link UI expects JSON.parse(window.accessTokens) to work.
   final tokensJsonString = json.encode(tokens.map((e) => e.toJson()).toList());
-  return 'if(window.location.origin===${json.encode(linkOrigin)}'
-      '&&window.accessTokens===undefined)'
+  return 'if(window.location.origin===${json.encode(linkOrigin)})'
       '{window.accessTokens=${json.encode(tokensJsonString)};}';
 }

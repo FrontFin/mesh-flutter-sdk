@@ -4,7 +4,7 @@
 - The WebView allowlist now accepts https pages only and matches exact hosts. Lookalike hosts such as `okx.com.evil.com` no longer pass.
 - On Android, the SDK now also checks each page when it commits, because some loads skip the navigation check. A page off the allowlist is replaced with a blank page and `onError` gets `connectionError`.
 - The link token URL must use https. Other link tokens fail with `connectionError`.
-- The JS bridge now drops messages from other pages. It opens only after the Link page commits (Android) or finishes loading (iOS), and closes as soon as another page starts. It checks the page the WebView shows, not the sender, so iframes inside Link can still post. The token script writes the tokens only on the Link origin and only once per page.
+- The JS bridge now drops messages from other pages. It opens only after the Link page commits (Android) or finishes loading (iOS), and closes as soon as another page starts. It checks the page the WebView shows, not the sender, so iframes inside Link can still post. The token script writes the tokens only on the Link origin.
 
 ## 1.1.24
 
