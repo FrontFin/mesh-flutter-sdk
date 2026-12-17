@@ -202,24 +202,27 @@ class MeshLinkController {
 
             if (isAppUrlChange(newUrl)) {
               logger.info('app redirect: ${redactUri(newUri)}');
-              // When an app is already open, the launch goes back itself.
-              final isLaunchGoingBack = _isExternalAppOpened;
-              unawaited(_launchExternalUri(newUri, isApp: true));
               // A custom scheme never loads a page, but an https app link
-              // can commit one on Android. The launch handled the
-              // navigation, so an off-list page is only left, with no
-              // error. A page that stays is now the page the bridge checks.
-              if (!_isAndroid ||
-                  !(newUri.isScheme('http') || newUri.isScheme('https'))) {
-                return;
-              }
-              if (_isOffListCommit(newUrl, newUri)) {
+              // can commit one on Android.
+              final isPage =
+                  _isAndroid &&
+                  (newUri.isScheme('http') || newUri.isScheme('https'));
+              final isOffListPage = isPage && _isOffListCommit(newUrl, newUri);
+              // The launch's script back would run in the off-list page,
+              // which can stop it, so that page gets the native back below.
+              unawaited(
+                _launchExternalUri(
+                  newUri,
+                  isApp: true,
+                  rollBackIfOpen: !isOffListPage,
+                ),
+              );
+              // No error: the launch already handled the navigation.
+              if (isOffListPage) {
                 logger.severe('Left app link page: ${redactUri(newUri)}');
                 _setCurrentUri(null);
-                if (!isLaunchGoingBack) {
-                  unawaited(_leavePage(controller));
-                }
-              } else {
+                unawaited(_leavePage(controller));
+              } else if (isPage) {
                 _setCurrentUri(newUri);
               }
               return;
@@ -459,12 +462,18 @@ class MeshLinkController {
     return launched;
   }
 
-  Future<void> _launchExternalUri(Uri uri, {required bool isApp}) async {
+  Future<void> _launchExternalUri(
+    Uri uri, {
+    required bool isApp,
+    bool rollBackIfOpen = true,
+  }) async {
     if (_isExternalAppOpened) {
       logger.warning(
         'External app already opened, ignoring: ${redactUri(uri)}',
       );
-      unawaited(goBack());
+      if (rollBackIfOpen) {
+        unawaited(goBack());
+      }
       return;
     }
 

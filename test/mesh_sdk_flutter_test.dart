@@ -1264,8 +1264,10 @@ void main() {
         expect(calls, isEmpty);
       });
 
-      // The launch itself goes back when an app is already open, so the page
-      // must not go back a second time.
+      bool isScriptBack(String script) => script == 'window.history.go(-1)';
+
+      // The off-list page could stop a script back, so it gets the native
+      // back once and no script back.
       testWidgets('on Android an off-list app link page goes back once when '
           'an app is already open', (tester) async {
         await open(tester);
@@ -1276,14 +1278,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(launchedInNewTask, ['trust://wc']);
-        expect(webViewController.goBackCount, 0);
-        expect(
-          webViewController.javaScripts.where(
-            (script) => script == 'window.history.go(-1)',
-          ),
-          hasLength(1),
-        );
+        expect(webViewController.goBackCount, 1);
+        expect(webViewController.javaScripts.where(isScriptBack), isEmpty);
         expect(calls, isEmpty);
+      });
+
+      testWidgets('an app link that is not an off-list page still goes back '
+          'with the script when an app is already open', (tester) async {
+        await open(tester, isDomainWhitelistEnabled: false);
+        await navigationDelegate.simulateNavigationRequest('trust://wc');
+        await tester.pumpAndSettle();
+
+        navigationDelegate
+          ..simulateUrlChange(appLink)
+          ..simulateUrlChange('okx://wallet');
+        await tester.pumpAndSettle();
+
+        expect(launchedInNewTask, ['trust://wc']);
+        expect(webViewController.goBackCount, 0);
+        expect(webViewController.javaScripts.where(isScriptBack), hasLength(2));
       });
 
       testWidgets('a custom scheme only opens the app', (tester) async {
