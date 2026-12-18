@@ -113,6 +113,10 @@ sealed class MeshEvent {
         'integrationMfaRequired' => const IntegrationMfaRequiredEvent(),
         'defiWalletError' => DefiWalletErrorEvent.fromJson(p),
         'homePageLoaded' => const HomePageLoadedEvent(),
+        'pageLoaded' => PageLoadedEvent(
+          page: p['page'] as String?,
+          rawPayload: rawP,
+        ),
         'withdrawalRequested' => WithdrawalRequestedEvent.fromJson(p),
         _ => null,
       };
@@ -738,6 +742,15 @@ class DefiWalletErrorEvent extends MeshEvent {
 
 class HomePageLoadedEvent extends MeshEvent {
   const HomePageLoadedEvent();
+}
+
+/// Link showed a screen. [page] names it, for example `catalog`, `connect`
+/// or `depositAmount`. Sent once per screen.
+class PageLoadedEvent extends MeshEvent {
+  const PageLoadedEvent({this.page, this.rawPayload});
+
+  final String? page;
+  final dynamic rawPayload;
 }
 
 class WithdrawalRequestedEvent extends MeshEvent {

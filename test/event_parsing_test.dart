@@ -534,6 +534,27 @@ void main() {
         expect(event, isA<IntegrationMfaRequiredEvent>());
       });
 
+      test('parses PageLoadedEvent with the page name', () {
+        final payload = {'page': 'catalog'};
+        final event = MeshEvent.fromJson({
+          'type': 'pageLoaded',
+          'payload': payload,
+        });
+        expect(event, isA<PageLoadedEvent>());
+        final pageLoaded = event! as PageLoadedEvent;
+        expect(pageLoaded.page, 'catalog');
+        expect(pageLoaded.rawPayload, payload);
+      });
+
+      test('parses PageLoadedEvent without a page', () {
+        final event = MeshEvent.fromJson({
+          'type': 'pageLoaded',
+          'payload': <String, dynamic>{},
+        });
+        expect(event, isA<PageLoadedEvent>());
+        expect((event! as PageLoadedEvent).page, isNull);
+      });
+
       test('parses HomePageLoadedEvent', () {
         final event = MeshEvent.fromJson({
           'type': 'homePageLoaded',

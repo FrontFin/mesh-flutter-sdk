@@ -1,3 +1,11 @@
+## 1.1.26
+
+### Added
+- `onEvent` gets a `PageLoadedEvent` each time Link shows a screen, with the screen name in `page`.
+
+### Changed
+- `delayedAuthentication` goes to `onIntegrationConnected` only. It no longer reaches `onEvent`.
+
 ## 1.1.25
 
 ### Security
