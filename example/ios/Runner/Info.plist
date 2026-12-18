@@ -56,6 +56,19 @@
 		<string>tangem</string>
 		<string>zerion</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.meshconnect.flutterexample</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mesh-flutter</string>
+			</array>
+		</dict>
+	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
