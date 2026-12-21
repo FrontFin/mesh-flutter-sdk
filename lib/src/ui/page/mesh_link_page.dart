@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mesh_sdk_flutter/src/model/integration/integration_connected_payload.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_configuration.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_error_type.dart';
 import 'package:mesh_sdk_flutter/src/model/mesh_event.dart';
@@ -170,7 +171,11 @@ class _MeshLinkPageState extends State<MeshLinkPage> {
       case IntegrationConnected():
         final externalEvent = IntegrationConnectedEvent(payload: event.payload);
 
-        _handleEvent(context, externalEvent);
+        // delayedAuthentication goes to onIntegrationConnected only, as on
+        // the other SDKs. Link sends no funnel event for it.
+        if (event.payload is! DelayedAuthPayload) {
+          _handleEvent(context, externalEvent);
+        }
         widget.configuration.onIntegrationConnected?.call(externalEvent);
 
       case TransferFinished():

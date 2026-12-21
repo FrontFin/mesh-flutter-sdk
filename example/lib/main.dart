@@ -17,13 +17,34 @@ class MeshExampleApp extends StatelessWidget {
       theme: ThemeData.from(
         colorScheme: const ColorScheme.dark(primary: Color(0xFFFAFF6E)),
       ),
-      home: const HomePage(),
+      onGenerateInitialRoutes: (name) => [
+        _homeRoute(RouteSettings(name: name)),
+      ],
+      onGenerateRoute: _homeRoute,
     );
   }
 }
 
+/// A deep link like `mesh-flutter://link?token=<linkToken>`, as sent by
+/// mesh-link-token-cli, opens Link with that token. Flutter passes the link's
+/// path and query as the route name, for example `/?token=...`.
+Route<void> _homeRoute(RouteSettings settings) => MaterialPageRoute(
+  settings: settings,
+  builder: (_) => HomePage(deepLinkToken: _tokenFromRoute(settings.name)),
+);
+
+String? _tokenFromRoute(String? routeName) {
+  final token = Uri.tryParse(routeName ?? '')?.queryParameters['token'];
+  // Android decodes the query before Flutter reads it, so a base64 `+` comes
+  // through as a space. Base64 has no spaces, so put the `+` back.
+  return token == null || token.isEmpty ? null : token.replaceAll(' ', '+');
+}
+
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.deepLinkToken});
+
+  /// The link token from a deep link, if the app was opened by one.
+  final String? deepLinkToken;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -31,6 +52,22 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _textController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final token = widget.deepLinkToken;
+    if (token != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _showMeshLinkPage(token);
+        // A deep link that arrives while the app runs pushes this page on
+        // top of the first one. Go back to it once Link closes.
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +119,10 @@ class _HomePageState extends State<HomePage> {
         theme: ThemeMode.system,
         linkToken: linkToken,
         onEvent: (event) {
-          print('Mesh event: $event');
+          print(switch (event) {
+            PageLoadedEvent(:final page) => 'Mesh event: PageLoadedEvent $page',
+            _ => 'Mesh event: ${event.runtimeType}',
+          });
         },
         onError: (errorType) {
           print('Mesh exit: $errorType');

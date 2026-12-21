@@ -1576,9 +1576,11 @@ void main() {
   group('onIntegrationConnected Callback', () {
     testWidgets('is called with DelayedAuthPayload', (tester) async {
       IntegrationConnectedEvent? event;
+      final events = <MeshEvent>[];
       final configuration = MeshConfiguration(
         linkToken: validLinkToken,
         onIntegrationConnected: (e) => event = e,
+        onEvent: events.add,
       );
 
       await tester.pumpWidget(TestApp(configuration: configuration));
@@ -1603,13 +1605,17 @@ void main() {
       expect(payload.brokerType, 'robinhood');
       expect(payload.refreshToken, 'token-123');
       expect(payload.brokerName, 'Robinhood');
+      // delayedAuthentication is not an onEvent event.
+      expect(events, isEmpty);
     });
 
     testWidgets('is called with AccessTokenPayload', (tester) async {
       IntegrationConnectedEvent? event;
+      final events = <MeshEvent>[];
       final configuration = MeshConfiguration(
         linkToken: validLinkToken,
         onIntegrationConnected: (e) => event = e,
+        onEvent: events.add,
       );
 
       await tester.pumpWidget(TestApp(configuration: configuration));
@@ -1645,6 +1651,34 @@ void main() {
       expect(payload.accountTokens, hasLength(1));
       expect(payload.accountTokens.first.accessToken, 'access-token-xyz');
       expect(payload.accountTokens.first.tokenId, 'tid-xyz');
+      expect(events, [same(event)]);
+    });
+
+    testWidgets("Link's own integrationConnected does not reach onEvent", (
+      tester,
+    ) async {
+      final events = <MeshEvent>[];
+      final configuration = MeshConfiguration(
+        linkToken: validLinkToken,
+        onEvent: events.add,
+      );
+
+      await tester.pumpWidget(TestApp(configuration: configuration));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+
+      webViewController
+        ..simulateJsMessage(
+          '{"type":"integrationConnected","payload":{"brokerType":"trust"}}',
+        )
+        ..simulateJsMessage(
+          '{"type":"pageLoaded","payload":{"page":"catalog"}}',
+        );
+      await tester.pumpAndSettle();
+
+      expect(events, hasLength(1));
+      expect(events.single, isA<PageLoadedEvent>());
+      expect((events.single as PageLoadedEvent).page, 'catalog');
     });
   });
 
