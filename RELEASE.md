@@ -2,7 +2,7 @@
 
 ## ✨ With Claude Code (recommended)
 
-1. Run `/bump-version` — bumps version according to [Semantic Versioning](https://semver.org/) and prepends a new entry to `CHANGELOG.md`.
+1. Run `/bump-version` — bumps version according to [Semantic Versioning](https://semver.org/) and writes short, human-readable release notes in `CHANGELOG.md` (renaming `## Unreleased` if there is one).
 2. Merge into `main`.
 3. The release workflow starts automatically on merge to `main`. Optionally run [Release](https://github.com/FrontFin/mesh-flutter-sdk/actions/workflows/release.yaml) workflow manually.
 4. Ensure the new version appears on [pub.dev](https://pub.dev/packages/mesh_sdk_flutter).
