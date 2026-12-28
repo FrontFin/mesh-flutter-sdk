@@ -140,6 +140,8 @@ The Android SDK (`mesh-android-sdk`) does the same thing in Kotlin. The two SDKs
 
 Only https pages pass (and `about:blank`). Exact entries match on scheme, host and port. The check runs on each navigation request. On Android it runs again when a page commits (`onUrlChange`), because some loads skip the request; a committed page off the list is replaced with `about:blank` and reported as `connectionError`. The Android commit check never blocks the Link page from the link token. An off-list https app link page that commits only closes the bridge and goes back to Link, with no error, because the app launch already handled it. iOS skips the second check, because it reports the URL before the request is decided.
 
+LocalCan hosts (`*.local`, `*.localcan.dev`) are allowed in debug builds only.
+
 Clients can disable the whitelist via `MeshConfiguration` for custom flows, but this is not recommended.
 
 ---

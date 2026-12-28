@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 
-bool isWhitelistedOrigin(String url) {
+/// [debug] exists so tests can check both build types. Release builds always
+/// pass false through [kDebugMode].
+bool isWhitelistedOrigin(String url, {bool debug = kDebugMode}) {
   if (url == 'about:blank') {
     return true;
   }
@@ -10,7 +13,12 @@ bool isWhitelistedOrigin(String url) {
     return false;
   }
 
-  for (final origin in _whitelistedOrigins) {
+  return _matchesAny(urlUri, _whitelistedOrigins) ||
+      (debug && _matchesAny(urlUri, _debugWhitelistedOrigins));
+}
+
+bool _matchesAny(Uri urlUri, List<String> origins) {
+  for (final origin in origins) {
     if (origin.startsWith('*.')) {
       // Wildcard origin, e.g. "*.meshconnect.com" -> ".meshconnect.com".
       // Keeping the dot stops lookalikes like "evilmeshconnect.com".
@@ -116,8 +124,6 @@ const _whitelistedOrigins = [
   '*.hcaptcha.com',
   '*.robinhood.com',
   '*.google.com',
-  '*.local',        // LocalCan (for development purposes)
-  '*.localcan.dev', // LocalCan Public URL (for development purposes)
   'https://meshconnect.com',
   'https://getfront.com',
   'https://walletconnect.com',
@@ -128,13 +134,17 @@ const _whitelistedOrigins = [
   'https://hcaptcha.com',
   'https://robinhood.com',
   'https://google.com',
-  'https://front-web-platform-dev',
-  'https://front-b2b-api-test.azurewebsites.net',
   'https://web.getfront.com',
   'https://web.meshconnect.com',
   'https://m.stripe.network',
   'https://js.stripe.com',
   'https://app.usercentrics.eu',
+];
+
+// LocalCan hosts for local testing. Allowed in debug builds only.
+const _debugWhitelistedOrigins = [
+  '*.local',        // LocalCan
+  '*.localcan.dev', // LocalCan Public URL
 ];
 
 const _externallyOpenedOrigins = [

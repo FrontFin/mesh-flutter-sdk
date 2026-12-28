@@ -21,8 +21,6 @@ void main() {
       expect(isWhitelistedOrigin('https://preview2.getfront.com'), isTrue);
       expect(isWhitelistedOrigin('https://pay.meshpay.com'), isTrue);
       expect(isWhitelistedOrigin('https://sandbox.meshpay.com/path'), isTrue);
-      expect(isWhitelistedOrigin('https://myapp.local'), isTrue);
-      expect(isWhitelistedOrigin('https://myapp.localcan.dev'), isTrue);
     });
 
     test('Returns true for about:blank', () {
@@ -51,23 +49,18 @@ void main() {
     test('Returns true for exact entries with a path or query', () {
       expect(isWhitelistedOrigin('https://web.meshconnect.com/x?y=1'), isTrue);
       expect(isWhitelistedOrigin('https://js.stripe.com/v3/'), isTrue);
-      expect(isWhitelistedOrigin('https://front-web-platform-dev/'), isTrue);
       expect(isWhitelistedOrigin('https://okx.com:443/'), isTrue);
     });
 
     test('Returns true for subdomains of wildcard entries', () {
       expect(isWhitelistedOrigin('https://x.meshconnect.com'), isTrue);
       expect(isWhitelistedOrigin('https://web.meshconnect.com'), isTrue);
-      expect(isWhitelistedOrigin('https://link.local'), isTrue);
-      expect(isWhitelistedOrigin('https://x.localcan.dev'), isTrue);
     });
 
     test('Returns false for host lookalikes of exact entries', () {
       for (final url in [
         'https://okx.com.evil.com/',
         'https://js.stripe.com.evil.com/',
-        'https://front-web-platform-dev.evil.com/',
-        'https://front-web-platform-devil/',
         'https://app.usercentrics.eu.evil.com/',
       ]) {
         expect(isWhitelistedOrigin(url), isFalse, reason: url);
@@ -91,7 +84,42 @@ void main() {
       expect(isWhitelistedOrigin('http://x.meshconnect.com/'), isFalse);
       expect(isWhitelistedOrigin('http://pay.meshpay.com/'), isFalse);
       expect(isWhitelistedOrigin('http://okx.com/'), isFalse);
-      expect(isWhitelistedOrigin('http://link.local/'), isFalse);
+      expect(isWhitelistedOrigin('http://link.local/', debug: true), isFalse);
+    });
+
+    test('Blocks LocalCan hosts in a release build', () {
+      for (final url in [
+        'https://x.localcan.dev',
+        'http://x.local',
+        'https://x.local',
+        'https://myapp.localcan.dev/path',
+      ]) {
+        expect(isWhitelistedOrigin(url, debug: false), isFalse, reason: url);
+      }
+    });
+
+    test('Allows LocalCan https hosts in a debug build', () {
+      expect(
+        isWhitelistedOrigin('https://x.localcan.dev', debug: true),
+        isTrue,
+      );
+      expect(isWhitelistedOrigin('https://x.local', debug: true), isTrue);
+      expect(isWhitelistedOrigin('http://x.local', debug: true), isFalse);
+    });
+
+    test('Blocks the removed test hosts', () {
+      for (final debug in [true, false]) {
+        for (final url in [
+          'https://front-web-platform-dev/',
+          'https://front-b2b-api-test.azurewebsites.net/',
+        ]) {
+          expect(
+            isWhitelistedOrigin(url, debug: debug),
+            isFalse,
+            reason: '$url (debug: $debug)',
+          );
+        }
+      }
     });
 
     test('Returns false for an exact entry on another port', () {
