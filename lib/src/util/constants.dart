@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mesh_sdk_flutter/src/util/logger.dart';
 
-/// [debug] exists so tests can check both build types. Release builds always
+/// [debug] exists so tests can check both build types. Non-debug builds always
 /// pass false through [kDebugMode].
 bool isWhitelistedOrigin(String url, {bool debug = kDebugMode}) {
   if (url == 'about:blank') {
@@ -134,7 +134,6 @@ const _whitelistedOrigins = [
   'https://hcaptcha.com',
   'https://robinhood.com',
   'https://google.com',
-  'https://web.getfront.com',
   'https://web.meshconnect.com',
   'https://m.stripe.network',
   'https://js.stripe.com',

@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Security
 - Release builds no longer load LocalCan pages (`*.local`, `*.localcan.dev`); debug builds still do.
-- Two unused test hosts are no longer on the allowlist.
+- Three unused hosts are no longer on the allowlist.
 
 ## 1.1.26
 
