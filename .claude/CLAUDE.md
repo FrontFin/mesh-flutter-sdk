@@ -172,7 +172,8 @@ Clients can disable the whitelist via `MeshConfiguration` for custom flows, but 
 | File | Trigger | Purpose |
 |------|---------|---------|
 | `.github/workflows/ci.yml` | Pull request to `main` | Format check, static analysis, tests with coverage |
-| `.github/workflows/release.yaml` | Push to `main` or manual | Version check → CI → publish to pub.dev → git tag → GitHub release → Slack |
+| `.github/workflows/release.yaml` | Push to `main` or manual | Version check → CI → push `vX.Y.Z` tag |
+| `.github/workflows/publish.yaml` | Push of any `v*.*.*` tag | Tag format check → `oss-team` approval → publish to pub.dev → GitHub release → Slack |
 
 ### Pull requests
 
@@ -185,8 +186,11 @@ When creating a PR, always use the template at `.github/pull_request_template.md
 
 1. Run `/bump-version` — increments `pubspec.yaml` version and prepends a `CHANGELOG.md` entry
 2. Merge to `main` — `release.yaml` triggers automatically
-3. If `pubspec.yaml` version differs from the latest git tag, the workflow publishes to pub.dev, creates a `x.y.z` tag, creates a GitHub release, and posts a Slack announcement
-4. If the version is unchanged, the workflow exits silently — safe to merge non-release PRs to `main`
+3. If `pubspec.yaml` version differs from the latest git tag, `release.yaml` runs CI and pushes a `vX.Y.Z` tag with the release deploy key
+4. The tag starts `publish.yaml`. After an `oss-team` member approves the `pub.dev` deployment, it publishes to pub.dev, creates a GitHub release, and posts a Slack announcement
+5. If the version is unchanged, `release.yaml` exits silently — safe to merge non-release PRs to `main`
+
+The tag ruleset, the `release` and `pub.dev` environments, and the pub.dev environment requirement are required controls. See "Release controls" in `RELEASE.md`; do not weaken them.
 
 ---
 

@@ -1,5 +1,9 @@
-# Triggered by a tag push from release.yaml. Because this workflow runs with refType=tag,
-# the OIDC token satisfies pub.dev's trusted publishing requirement.
+# Triggered by a push of any tag that matches the pattern below, whoever pushes it. Normally that is
+# release.yaml. Because this workflow runs with refType=tag, the OIDC token satisfies pub.dev's
+# trusted publishing requirement.
+#
+# A push runs the copy of this file in the tagged commit, so checks added here cannot stop a bad tag.
+# The required controls are in the GitHub and pub.dev settings. See "Release controls" in RELEASE.md.
 name: Publish
 
 on:
