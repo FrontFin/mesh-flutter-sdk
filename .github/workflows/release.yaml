@@ -126,19 +126,21 @@ jobs:
   create-tag:
     needs: [check-version, ci]
     runs-on: ubuntu-latest
+    # Holds RELEASE_DEPLOY_KEY and only allows runs from main.
+    environment: release
+    # The tag is pushed with the deploy key, so GITHUB_TOKEN stays read-only. If the key is
+    # missing, the push fails instead of creating a tag that never triggers publish.yaml.
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout 🎾
         uses: actions/checkout@v6
         with:
-          # Must use a PAT (not GITHUB_TOKEN) so the tag push is treated as a real actor event
-          # and triggers the publish.yaml workflow. GITHUB_TOKEN-pushed events are suppressed
-          # by GitHub to prevent workflow loops.
-          # Passing the token here lets actions/checkout install a credential helper that
-          # supplies it at the HTTP layer — the token never appears in the remote URL.
-          token: ${{ secrets.RELEASE_PAT }}
+          # Must use the deploy key (not GITHUB_TOKEN) for two reasons:
+          # - the tag ruleset lets only deploy keys create v* tags;
+          # - GitHub does not start workflows for GITHUB_TOKEN pushes, so publish.yaml would not run.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: Create and push git tag 🏷️
         run: |
